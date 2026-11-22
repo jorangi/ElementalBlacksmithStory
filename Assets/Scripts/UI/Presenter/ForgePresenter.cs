@@ -19,6 +19,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly EnhancementService _service;
         private readonly ForgeManager _forgeManager;
         private readonly PlayerData _playerData;
+        private readonly WeaponTreePresenter _weaponTreePresenter;
 
         public ForgePresenter(
             ForgeView view,
@@ -26,7 +27,8 @@ namespace ElementalBlacksmithStory.UI
             ForgeManager forgeManager,
             PlayerData playerData,
             SO_WeaponDatabase weaponDB,
-            ISubscriber<ChangeWeaponEvent> weaponChangeSubscriber
+            ISubscriber<ChangeWeaponEvent> weaponChangeSubscriber,
+            WeaponTreePresenter weaponTreePresenter
         )
         {
             _view = view;
@@ -34,6 +36,7 @@ namespace ElementalBlacksmithStory.UI
             _forgeManager = forgeManager;
             _playerData = playerData;
             _weaponDB = weaponDB;
+            _weaponTreePresenter = weaponTreePresenter;
 
             Debug.Log("ForgePresenter 초기화");
             _service.EnhanceInfo.Subscribe(
@@ -53,8 +56,20 @@ namespace ElementalBlacksmithStory.UI
             }).AddTo(_disposables);
 
             _view.OnEnhanceButtonAsObservable()
+                .ThrottleFirst(TimeSpan.FromMilliseconds(300))
                 .Subscribe(this, static (_, self) =>
                 {
+                    if (self._forgeManager.CurrentWeapon == null) return;
+                    Debug.Log($"[ForgePresenter] {self._forgeManager.CurrentWeapon.Id}({self._forgeManager.CurrentWeapon.WeaponId})을 강화시도");
+                    EnhanceResult result = self._service.TryEnhance(self._forgeManager.CurrentWeapon, null);
+                    if (result == EnhanceResult.SUCESS)
+                    {
+                        Debug.Log($"[ForgePresenter] {self._forgeManager.CurrentWeapon.Id}({self._forgeManager.CurrentWeapon.WeaponId})로 강화성공");
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[ForgePresenter] {self._forgeManager.CurrentWeapon.Id}({self._forgeManager.CurrentWeapon.WeaponId})을 강화하지 못함: {result}");
+                    }
                 }).AddTo(_disposables);
             _view.OnQuickSellButtonAsObservable()
                 .ThrottleFirst(TimeSpan.FromMilliseconds(300))
@@ -69,6 +84,7 @@ namespace ElementalBlacksmithStory.UI
             _view.OnRecipeTreeButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
+                    self._weaponTreePresenter.Toggle();
                 }).AddTo(_disposables);
         }
         public void Start()

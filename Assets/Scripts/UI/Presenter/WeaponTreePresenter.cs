@@ -29,7 +29,9 @@ namespace ElementalBlacksmithStory.UI
         private List<uint> path;
         private uint _pinnedRecipeId;
         public bool IsActivated => _treeBuilder.IsActivated;
+        public void Show() => _treeBuilder.Show();
         public void Hide() => _treeBuilder.Hide();
+        public void Toggle() => _treeBuilder.Toggle();
 
         [Inject]
         public WeaponTreePresenter(

@@ -4,6 +4,7 @@ using Cysharp.Threading.Tasks;
 using LitMotion;
 using LitMotion.Extensions;
 using R3;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,20 +15,26 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private Color highlightedColor;
         [SerializeField] private Button[] buttons;
         [SerializeField] private RectTransform indicator;
+        [SerializeField] private TextMeshProUGUI _sessionName;
         private readonly Subject<int> _onChangedButtonIndexSubject = new();
         public Observable<int> OnChangeButtonIndexAsObservable() => _onChangedButtonIndexSubject.AsObservable();
         private int _highlights = 0;
         public void Start()
         {
-            ChangeHighLight(0);
             for (int i = 0; i < buttons.Length; i++)
             {
+                int idx = i;
                 buttons[i].OnClickAsObservable()
-                    .Subscribe(_ =>
+                    .Subscribe((self: this, idx), static (_, state) =>
                     {
-                        _onChangedButtonIndexSubject.OnNext(i);
+                        state.self._onChangedButtonIndexSubject.OnNext(state.idx);
                     }).AddTo(this);
             }
+            _onChangedButtonIndexSubject.OnNext(0);
+        }
+        public void SetSessionName(string sessionName)
+        {
+            _sessionName.SetText(sessionName);
         }
         public void ChangeHighLight(int menu)
         {

@@ -1,6 +1,8 @@
 using System;
+using Cysharp.Text;
 using ElementalBlacksmithStory.Core;
 using R3;
+using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 
@@ -30,6 +32,11 @@ namespace ElementalBlacksmithStory.UI
                 _service.IsQuicksellAlert,
                 _service.IsScreenShake
             );
+#if UNITY_EDITOR
+            _view.SetVersion(ZString.Format("v{0}.{1}-dev", Application.version, BuildInfo.BuildNumber));
+#else
+            _view.SetVersion(ZString.Format("v{0}.{1}", Application.version, BuildInfo.BuildNumber));
+#endif
 
             _view.OnBGMValueChanged.Subscribe(this, static (val, self) =>
             {
