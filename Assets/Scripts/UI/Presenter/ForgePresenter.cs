@@ -20,6 +20,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly ForgeManager _forgeManager;
         private readonly PlayerData _playerData;
         private readonly WeaponTreePresenter _weaponTreePresenter;
+        private readonly InventoryPresenter _inventoryPresenter;
 
         public ForgePresenter(
             ForgeView view,
@@ -28,7 +29,8 @@ namespace ElementalBlacksmithStory.UI
             PlayerData playerData,
             SO_WeaponDatabase weaponDB,
             ISubscriber<ChangeWeaponEvent> weaponChangeSubscriber,
-            WeaponTreePresenter weaponTreePresenter
+            WeaponTreePresenter weaponTreePresenter,
+            InventoryPresenter inventoryPresenter
         )
         {
             _view = view;
@@ -37,6 +39,7 @@ namespace ElementalBlacksmithStory.UI
             _playerData = playerData;
             _weaponDB = weaponDB;
             _weaponTreePresenter = weaponTreePresenter;
+            _inventoryPresenter = inventoryPresenter;
 
             Debug.Log("ForgePresenter 초기화");
             _service.EnhanceInfo.Subscribe(
@@ -80,6 +83,7 @@ namespace ElementalBlacksmithStory.UI
             _view.OnInventoryButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
+                    self._inventoryPresenter.Show();
                 }).AddTo(_disposables);
             _view.OnRecipeTreeButtonAsObservable()
                 .Subscribe(this, static (_, self) =>

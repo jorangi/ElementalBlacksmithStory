@@ -2,6 +2,26 @@
 
 > Elemental Blacksmith Story 프로젝트의 일자별 개발 일지 및 주요 변경 사항 기록입니다.
 
+## 2026-11-25
+
+- 인벤토리 UI 추가
+  - 이미지 에셋 추가
+  - 프리팹 추가
+  - View(+CardView), Preseter 연결
+  - 대장간의 인벤토리 버튼을 누르면 활성화 됨
+  - `FlowLayoutGroup`의 셀 크기 전환 기능을 추가
+  - 오브젝트 풀을 이용함
+- 세션 탭의 버튼 버그 수정
+  - 기존에 Button-targetGraphics를 이용하다보니 None으로 변경한 이후 생긴 버그
+  - Image 배열을 따로 추가해서 사용
+- `FlowLayoutGroup`의 Validate관련 버그 수정
+  - SetDirty호출로만 수정해 SendMessage를 제거함
+- 용병 UI 테스트 호출 주석 처리
+
+## 2026-11-24
+
+- [x] `FlowLayoutGroup.cs`의 검증 콜백에서 레이아웃을 직접 배치하지 않고 더티 마킹만 수행하도록 수정하여 `SendMessage` 경고를 제거한다.
+
 ## 2026-11-23
 
 - 세션 이름 표시

@@ -381,10 +381,7 @@ namespace ElementalBlacksmithStory.UI
             base.OnValidate();
             if (!Application.isPlaying)
             {
-                base.CalculateLayoutInputHorizontal();
-                CalculatePlacement();
-                SetLayoutHorizontal();
-                SetLayoutVertical();
+                SetDirty();
             }
         }
 

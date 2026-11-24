@@ -14,6 +14,7 @@ namespace ElementalBlacksmithStory.UI
     {
         [SerializeField] private Color highlightedColor;
         [SerializeField] private Button[] buttons;
+        [SerializeField] private Image[] buttonImages;
         [SerializeField] private RectTransform indicator;
         [SerializeField] private TextMeshProUGUI _sessionName;
         private readonly Subject<int> _onChangedButtonIndexSubject = new();
@@ -38,14 +39,14 @@ namespace ElementalBlacksmithStory.UI
         }
         public void ChangeHighLight(int menu)
         {
-            if (buttons[_highlights].targetGraphic is Image previousImage)
+            if (buttonImages != null && _highlights >= 0 && _highlights < buttonImages.Length && buttonImages[_highlights] != null)
             {
-                previousImage.color = Color.clear;
+                buttonImages[_highlights].color = Color.clear;
             }
             _highlights = menu;
-            if (buttons[menu].targetGraphic is Image targetImage)
+            if (buttonImages != null && menu >= 0 && menu < buttonImages.Length && buttonImages[menu] != null)
             {
-                targetImage.color = highlightedColor;
+                buttonImages[menu].color = highlightedColor;
             }
             MoveIndicator(menu).Forget();
         }

@@ -15,6 +15,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<AnvilWeaponView>();
 
             builder.RegisterComponentInHierarchy<ForgeView>();
+            builder.RegisterComponentInHierarchy<InventoryView>();
 
             // builder.RegisterComponentInHierarchy<EnhanceButtonView>();
             builder.RegisterComponentInHierarchy<MaterialsView>();
@@ -47,6 +48,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<AnvilWeaponPresenter>();
 
             builder.RegisterEntryPoint<ForgePresenter>();
+            builder.RegisterEntryPoint<InventoryPresenter>().AsSelf();
 
             // builder.RegisterEntryPoint<EnhanceButtonPresenter>();
             builder.RegisterEntryPoint<MaterialsPresenter>();

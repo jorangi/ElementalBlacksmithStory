@@ -16,6 +16,16 @@ namespace ElementalBlacksmithStory.Core
         static BuildVersionProcessor()
         {
             UpdateBuildInfo();
+            EditorApplication.focusChanged -= OnEditorFocusChanged;
+            EditorApplication.focusChanged += OnEditorFocusChanged;
+        }
+
+        private static void OnEditorFocusChanged(bool hasFocus)
+        {
+            if (hasFocus)
+            {
+                UpdateBuildInfo();
+            }
         }
 
         private static void UpdateBuildInfo()
