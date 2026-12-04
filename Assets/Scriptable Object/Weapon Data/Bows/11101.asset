@@ -23,7 +23,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c5ab6939582b0834e8db8638650a913a, type: 2}
   - {fileID: 11400000, guid: 9641faa0758d27948b16dbd3711ceb12, type: 2}
   hideOutline: 0
-  elementTypes: 01000000
+  elementTypes: 00000000
   traits: []
   margin: 0.92
   basePrice: 2000

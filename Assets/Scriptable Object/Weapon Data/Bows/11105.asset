@@ -21,7 +21,7 @@ MonoBehaviour:
   cost: 48000
   recipes: []
   hideOutline: 1
-  elementTypes: 01000000
+  elementTypes: 00000000
   traits: []
   margin: 5
   basePrice: 50000

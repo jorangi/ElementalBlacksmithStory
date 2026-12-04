@@ -2,6 +2,21 @@
 
 > Elemental Blacksmith Story 프로젝트의 일자별 개발 일지 및 주요 변경 사항 기록입니다.
 
+## 2026-12-04
+
+- 일부 이미지 경로 조정
+- 일부 Scriptable Object 데이터 수정
+- 상점가 UI 수정
+  - 거래소 손님 리스트 `Customer List` 레이아웃 수정
+  - 상점 박스 `ShopBox` 레이아웃 수정
+  - 흥정 `BargainUI` 레이아웃 수정
+
+\_아직 드로우콜을 고려하여 배치하지는 않음\_
+
+## 2026-12-03
+
+- 인벤토리 장비 슬롯 사이즈 조정
+
 ## 2026-11-25
 
 - 인벤토리 UI 추가
@@ -14,13 +29,12 @@
 - 세션 탭의 버튼 버그 수정
   - 기존에 Button-targetGraphics를 이용하다보니 None으로 변경한 이후 생긴 버그
   - Image 배열을 따로 추가해서 사용
-- `FlowLayoutGroup`의 Validate관련 버그 수정
-  - SetDirty호출로만 수정해 SendMessage를 제거함
 - 용병 UI 테스트 호출 주석 처리
 
 ## 2026-11-24
 
-- [x] `FlowLayoutGroup.cs`의 검증 콜백에서 레이아웃을 직접 배치하지 않고 더티 마킹만 수행하도록 수정하여 `SendMessage` 경고를 제거한다.
+- `FlowLayoutGroup`의 Validate관련 버그 수정
+  - SetDirty호출로만 수정해 SendMessage를 제거함
 
 ## 2026-11-23
 

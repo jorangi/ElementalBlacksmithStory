@@ -22,7 +22,7 @@ MonoBehaviour:
   recipes:
   - {fileID: 11400000, guid: 59923087b42118e4b9e9895d60c63c61, type: 2}
   hideOutline: 1
-  elementTypes: 06000000
+  elementTypes: 02000000
   traits: []
   margin: 1.78
   basePrice: 9800
