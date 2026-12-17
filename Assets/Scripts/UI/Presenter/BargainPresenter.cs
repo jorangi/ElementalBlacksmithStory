@@ -13,6 +13,7 @@ namespace ElementalBlacksmithStory.UI
     public class BargainPresenter : IDisposable
     {
         private readonly BargainView _view;
+        private readonly BargainWarningPresenter _warningPresenter;
         private readonly WeaponSpriteLoader _weaponSpriteLoader;
         private readonly MaterialSpriteLoader _materialSpriteLoader;
         private readonly RuneSpriteLoader _runeSpriteLoader;
@@ -28,6 +29,7 @@ namespace ElementalBlacksmithStory.UI
         [Inject]
         public BargainPresenter(
             BargainView view,
+            BargainWarningPresenter warningPresenter,
             TradingPostService tradingPostService,
             PlayerData playerData,
             UIBackPanelPresenter uiBackPanelPresenter,
@@ -42,6 +44,7 @@ namespace ElementalBlacksmithStory.UI
             _playerData = playerData;
             _uiBackPanelPresenter = uiBackPanelPresenter;
             _view = view;
+            _warningPresenter = warningPresenter;
             _weaponSpriteLoader = weaponSpriteLoader;
             _materialSpriteLoader = materialSpriteLoader;
             _runeSpriteLoader = runeSpriteLoader;
@@ -71,8 +74,8 @@ namespace ElementalBlacksmithStory.UI
                     }
                     else if (self._cachedOfferPrice == customerPrice)
                     {
-                        var (highest, lowest, average) = self._playerData.GetPriceHistory(self._itemData.ItemId);
-                        self._view.SetPriceHistory(highest, lowest, average);
+                        self._playerData.TryPeekLatestPrice(self._itemData.ItemId, out ulong latestPrice);
+                        self._view.SetRecentPrice(latestPrice);
                         //성사
                         self._view.SetInteract(false);
                     }
@@ -115,18 +118,12 @@ namespace ElementalBlacksmithStory.UI
                     bool isLower = self._customerData != null && self._offeredPrice < self._customerData.CurrentPrice;
                     self._view.SetOfferPrice(self._offeredPrice, isLower, self._itemData.Count);
                 }).AddTo(_disposables);
-            _view.OnWarningAcceptButtonAsObservable()
+            _warningPresenter.OnAcceptAsObservable
                 .Subscribe(this, static (_, self) =>
                 {
                     self._bargainService.SettleBargain(self._itemData, self._customerData, self._offeredPrice);
                     self._view.SetInteract(false);
-                    self._view.HideWarning().Forget();
                     self.Hide();
-                }).AddTo(_disposables);
-            _view.OnWarningCancelButtonAsObservable()
-                .Subscribe(this, static (_, self) =>
-                {
-                    self._view.HideWarning().Forget();
                 }).AddTo(_disposables);
         }
         public async UniTask SetData(IShopItem item, CustomerData customer)
@@ -166,9 +163,9 @@ namespace ElementalBlacksmithStory.UI
 
             string firstOfferDialogue = _bargainService.GetFirstOfferDialogue(item, customer);
             _view.SetDialogue(firstOfferDialogue);
-            _view.SetNPCName(ZString.Format("{0} {1}", customer.Group._customerGroupTitle, customer.Name));
             var (highest, lowest, average) = _playerData.GetPriceHistory(item.ItemId);
-            _view.SetPriceHistory(highest, lowest, average);
+            _playerData.TryPeekLatestPrice(item.ItemId, out ulong latestPrice);
+            _view.SetRecentPrice(latestPrice);
         }
         public ulong GetPriceStep(ulong price)
         {
@@ -183,7 +180,7 @@ namespace ElementalBlacksmithStory.UI
         public void Show()
         {
             _uiBackPanelPresenter.Show();
-            _view.Show().Forget();
+            _view.Show();
         }
         /// <summary>
         /// 패널을 숨기고 흥정 UI 비활성화
@@ -191,21 +188,22 @@ namespace ElementalBlacksmithStory.UI
         public void Hide()
         {
             _uiBackPanelPresenter.Hide();
-            _view.Hide().Forget();
+            _view.Hide();
         }
         /// <summary>
         /// 낮은 가격을 제시했을 때 경고창 띄우기
         /// </summary>
         public void ShowWarning()
         {
-            _view.ShowWarning().Forget();
+            if (_customerData == null) return;
+            _warningPresenter.Show(_customerData.CurrentPrice, _offeredPrice);
         }
         /// <summary>
         /// 낮은 가격 제시 경고창 닫기
         /// </summary>
         public void HideWarning()
         {
-            _view.HideWarning().Forget();
+            _warningPresenter.Hide();
         }
 
         public void Dispose()

@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: 21202
   m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_CraftRecipe
   recipeMaterials:
+  - material: {fileID: 11400000, guid: 5b5983ebf93d04a4fb4a034d8b060106, type: 2}
+    count: 1
   - material: {fileID: 11400000, guid: cc3c2e197fdc40938fc4f171b6299189, type: 2}
     count: 1
   - material: {fileID: 11400000, guid: 83b3d623bc54407ba3002d04ee028ae2, type: 2}

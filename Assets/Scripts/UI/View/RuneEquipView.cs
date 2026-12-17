@@ -21,10 +21,15 @@ namespace ElementalBlacksmithStory.UI
 
         [SerializeField] Button applyButton;
         [SerializeField] Button cancelButton;
+        [SerializeField] private Button changeWeaponButton;
         /// <summary>
         /// 무기 이름
         /// </summary>
         [SerializeField] TextMeshProUGUI weaponName;
+        /// <summary>
+        /// 무기 속성
+        /// </summary>
+        [SerializeField] private TextMeshProUGUI weaponElementText;
         /// <summary>
         /// 룬 착용 UI
         /// </summary>
@@ -119,12 +124,30 @@ namespace ElementalBlacksmithStory.UI
             }
             return Observable.Empty<Unit>();
         }
+        public Observable<Unit> OnChangeWeaponButtonAsObservable()
+        {
+            if (changeWeaponButton != null)
+            {
+                return changeWeaponButton.OnClickAsObservable();
+            }
+            return Observable.Empty<Unit>();
+        }
         public void SetWeapon(Sprite sprite, string weaponName)
         {
             this.weaponImage.sprite = sprite;
             this.weaponName.SetText(weaponName);
             this.weaponName.ForceMeshUpdate();
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)this.weaponName.transform.parent);
+        }
+        /// <summary>
+        /// 무기 속성 텍스트 갱신
+        /// </summary>
+        public void SetWeaponAttribute(string attributeText)
+        {
+            if (weaponElementText != null)
+            {
+                weaponElementText.SetText(attributeText);
+            }
         }
         public async UniTask Show(CancellationToken ct = default)
         {

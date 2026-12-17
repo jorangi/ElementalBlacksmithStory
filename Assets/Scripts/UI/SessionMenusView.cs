@@ -37,7 +37,7 @@ namespace ElementalBlacksmithStory.UI
         {
             _sessionName.SetText(sessionName);
         }
-        public void ChangeHighLight(int menu)
+        public void ChangeHighlight(int menu)
         {
             if (buttonImages != null && _highlights >= 0 && _highlights < buttonImages.Length && buttonImages[_highlights] != null)
             {

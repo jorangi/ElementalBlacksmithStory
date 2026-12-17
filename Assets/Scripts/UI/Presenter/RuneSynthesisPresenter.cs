@@ -25,8 +25,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly RuneInventoryPresenter _runeInventoryPresenter;
         private readonly RuneService _runeService;
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
-        [SerializeField] private readonly uint[] runes = new uint[3];
-        private readonly uint[] _originalRunes = new uint[3];
+        private readonly uint[] runes = new uint[3];
         private readonly Dictionary<uint, SO_DialogueData> _dialogueCache = new();
         private SO_NPCData _npcData;
         private readonly CancellationTokenSource _cts = new();
@@ -87,6 +86,7 @@ namespace ElementalBlacksmithStory.UI
             _uiBackPanelPresenter.Show();
             _runeSynthesisView.Show().Forget();
             _runeInventoryPresenter.SetRuneUIState(this);
+            UpdateSynthesisStatusUI();
             PublishDialogue(DialogueType.Open);
         }
         public void Hide()
@@ -105,10 +105,12 @@ namespace ElementalBlacksmithStory.UI
             if (selectedSocketIndex < 0 || selectedSocketIndex >= runes.Length) return;
 
             runes[selectedSocketIndex] = runeId;
-            _runeInventoryPresenter.SyncDraftRunes(runes, _originalRunes);
+            _runeInventoryPresenter.SyncDraftRunes(runes, null);
 
             Sprite sprite = await _runeSpriteLoader.GetSprite(runeId);
             _runeSynthesisView.SetRuneSprite(selectedSocketIndex, sprite);
+
+            UpdateSynthesisStatusUI();
 
             if (GetEquippedRuneCount() == 3)
             {
@@ -140,11 +142,19 @@ namespace ElementalBlacksmithStory.UI
             _runeSynthesisView.SelectSocket(socketIndex);
 
             runes[socketIndex] = 0;
-            _runeInventoryPresenter.SyncDraftRunes(runes, _originalRunes);
+            _runeInventoryPresenter.SyncDraftRunes(runes, null);
 
             _runeSynthesisView.SetRuneSprite(socketIndex, null);
+            UpdateSynthesisStatusUI();
             PublishDialogue(DialogueType.Open);
             _soundPublisher.Publish(new PlaySoundEvent(40106));
+        }
+
+        private void UpdateSynthesisStatusUI()
+        {
+            _runeSynthesisView.SetInputtedRuneCount(GetEquippedRuneCount(), runes.Length);
+            ulong cost = _runeService != null ? _runeService.CalculateSynthesizeCost(runes) : 0UL;
+            _runeSynthesisView.SetSynthesizeCost(cost);
         }
 
         private int GetEquippedRuneCount()
@@ -169,6 +179,7 @@ namespace ElementalBlacksmithStory.UI
             UnequipRune(1);
             UnequipRune(2);
             _runeInventoryPresenter.ClearDraft();
+            UpdateSynthesisStatusUI();
             selectedSocketIndex = 0;
             _runeSynthesisView.SelectSocket(0);
         }
@@ -215,6 +226,7 @@ namespace ElementalBlacksmithStory.UI
                 _runeSynthesisView.SetRuneSprite(i, null);
             }
             _runeInventoryPresenter.ClearDraft();
+            UpdateSynthesisStatusUI();
             selectedSocketIndex = 0;
             _runeSynthesisView.SelectSocket(0);
         }
@@ -245,7 +257,7 @@ namespace ElementalBlacksmithStory.UI
                     parameters = new Dictionary<string, object>
                     {
                         { "cost", cost },
-                        { "costText", cost.ToString("N0") }
+                        { "costText", CurrencyFormatHelper.FormatKoreanUnit(cost) }
                     };
                     break;
             }

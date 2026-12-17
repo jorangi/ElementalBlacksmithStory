@@ -624,7 +624,7 @@ namespace ElementalBlacksmithStory.UI
                 index++;
             }
 
-            string formattedCost = ZString.Format("{0:N0} 골드", totalCost);
+            string formattedCost = ZString.Format("{0} 골드", CurrencyFormatHelper.FormatKoreanUnit(totalCost));
             parameters["totalAmount"] = totalAmount;
             parameters["totalCost"] = formattedCost;
             parameters["totalPrice"] = formattedCost;

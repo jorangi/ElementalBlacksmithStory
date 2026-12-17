@@ -10,6 +10,7 @@ namespace ElementalBlacksmithStory.Core
         public void Install(IContainerBuilder builder)
         {
             // view 등록
+            builder.RegisterComponentInHierarchy<SessionView>();
             builder.RegisterComponentInHierarchy<SessionMenusView>();
             builder.RegisterComponentInHierarchy<MoneyView>();
             builder.RegisterComponentInHierarchy<AnvilWeaponView>();
@@ -18,8 +19,8 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<InventoryView>();
 
             // builder.RegisterComponentInHierarchy<EnhanceButtonView>();
-            builder.RegisterComponentInHierarchy<MaterialsView>();
-            builder.RegisterComponentInHierarchy<SelectMaterialAmountView>();
+            // builder.RegisterComponentInHierarchy<MaterialsView>();
+            // builder.RegisterComponentInHierarchy<SelectMaterialAmountView>();
             builder.RegisterComponentInHierarchy<GameExitView>();
             builder.RegisterComponentInHierarchy<SettingsView>();
             builder.RegisterComponentInHierarchy<NPCDialogueView>();
@@ -36,13 +37,18 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<RuneSynthesisView>();
             builder.RegisterComponentInHierarchy<BidView>();
             builder.RegisterComponentInHierarchy<BargainView>();
+            builder.RegisterComponentInHierarchy<BargainWarningView>();
             builder.RegisterComponentInHierarchy<CustomerListView>();
             builder.RegisterComponentInHierarchy<BargainItemGridView>();
             builder.RegisterComponentInHierarchy<BargainRegisterItemDetailView>();
             builder.RegisterComponentInHierarchy<MercenaryInfoView>();
+            builder.RegisterComponentInHierarchy<WeaponCodexView>();
+            builder.RegisterComponentInHierarchy<WeaponCodexGridView>();
+            builder.RegisterComponentInHierarchy<WeaponCodexTreeView>();
 
 
             // Presenter 등록
+            builder.RegisterEntryPoint<SessionPresenter>();
             builder.RegisterEntryPoint<SessionMenusPresenter>();
             builder.RegisterEntryPoint<MoneyPresenter>();
             builder.RegisterEntryPoint<AnvilWeaponPresenter>();
@@ -51,7 +57,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<InventoryPresenter>().AsSelf();
 
             // builder.RegisterEntryPoint<EnhanceButtonPresenter>();
-            builder.RegisterEntryPoint<MaterialsPresenter>();
+            // builder.RegisterEntryPoint<MaterialsPresenter>();
             builder.RegisterEntryPoint<WeaponTreePresenter>().AsSelf();
             builder.RegisterEntryPoint<GameExitPresenter>().AsSelf();
             builder.RegisterEntryPoint<SettingsPresenter>().AsSelf();
@@ -69,15 +75,22 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<MercenaryInfoPresenter>().AsSelf();
             builder.Register<BidPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainPresenter>(Lifetime.Singleton).AsSelf();
+            builder.Register<BargainWarningPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<CustomerListPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainItemGridPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainRegisterItemDetailPresenter>(Lifetime.Singleton).AsSelf();
+            builder.Register<WeaponCodexPresenter>(Lifetime.Singleton).AsSelf();
+            builder.Register<WeaponCodexGridPresenter>(Lifetime.Singleton).AsSelf();
+            builder.Register<WeaponCodexTreePresenter>(Lifetime.Singleton).AsSelf();
 
 
             //Strategy 등록
             builder.Register<StandardShopModeStrategy>(Lifetime.Singleton);
             builder.Register<BidModeStrategy>(Lifetime.Singleton);
             builder.Register<BargainModeStrategy>(Lifetime.Singleton);
+
+            // Service 등록
+            builder.Register<SessionNavigationService>(Lifetime.Singleton);
         }
     }
 }

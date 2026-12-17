@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
+using ElementalBlacksmithStory.Core;
 using LitMotion;
 using LitMotion.Extensions;
 using R3;
@@ -25,7 +26,7 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] TextMeshProUGUI npcName;
         private CancellationTokenSource _cts;
         private MotionHandle motionHandle;
-        [SerializeField] private Color rootPanelColor;
+        private Action _onHideComplete;
         /// <summary>
         /// 상대 제시 금액보다 낮은 금액을 제시할 때 경고성 색상
         /// </summary>
@@ -33,28 +34,20 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private Button _offerButton;
         [SerializeField] private TextMeshProUGUI _offerText;
         [SerializeField] private Button _cancelButton;
-        [SerializeField] private Button _warningAcceptButton;
-        [SerializeField] private Button _warningCancelButton;
         [SerializeField] private Image _itemImage;
         [SerializeField] private TMP_InputField _offerPrice;
         [SerializeField] private TextMeshProUGUI _itemName;
         [SerializeField] private TextMeshProUGUI _itemAmount;
-        [SerializeField] private TextMeshProUGUI _highestPrice;
-        [SerializeField] private TextMeshProUGUI _lowestPrice;
-        [SerializeField] private TextMeshProUGUI _averagePrice;
+        [SerializeField] private TextMeshProUGUI _recentPrice;
         [SerializeField] private TextMeshProUGUI _pricePerAmount;
         [SerializeField] private Button _increaseButton;
         [SerializeField] private Button _decreaseButton;
         [SerializeField] private RectTransform _bargainUI;
-        /// <summary>
-        /// 상대 제시보다 낮은 금액을 제시했을 때 경고성 패널
-        /// </summary>
-        [SerializeField] private RectTransform _warningUI;
-        [SerializeField] private Image _warningPanel;
         public bool _canBargain;
 
         private void Awake()
         {
+            _onHideComplete = () => _bargainUI.gameObject.SetActive(false);
             EnsureHoldButtons();
             EnsureButtonSounds();
         }
@@ -119,24 +112,6 @@ namespace ElementalBlacksmithStory.UI
             EnsureHoldButtons();
             return _decreaseHoldButton != null ? _decreaseHoldButton.OnTickAsObservable() : _decreaseButton.OnClickAsObservable();
         }
-        public Observable<Unit> OnWarningAcceptButtonAsObservable()
-        {
-            if (_warningAcceptButton == null)
-            {
-                Debug.LogError("_warningAcceptButton is null");
-                return Observable.Empty<Unit>();
-            }
-            return _warningAcceptButton.OnClickAsObservable();
-        }
-        public Observable<Unit> OnWarningCancelButtonAsObservable()
-        {
-            if (_warningCancelButton == null)
-            {
-                Debug.LogError("_warningCancelButton is null");
-                return Observable.Empty<Unit>();
-            }
-            return _warningCancelButton.OnClickAsObservable();
-        }
         public void SetItem(string itemName, Sprite itemImage, uint amount = 1)
         {
             _itemName.SetText(itemName);
@@ -145,16 +120,14 @@ namespace ElementalBlacksmithStory.UI
             LayoutRebuilder.ForceRebuildLayoutImmediate(_itemAmount.rectTransform);
             SetInteract(true);
         }
-        public void SetPriceHistory(ulong highestPrice, ulong lowestPrice, ulong averagePrice)
+        public void SetRecentPrice(ulong latestPrice, uint amount = 1)
         {
-            _highestPrice.SetText(ZString.Format("최고 판매가: {0:N0}", highestPrice));
-            _lowestPrice.SetText(ZString.Format("최저 판매가: {0:N0}", lowestPrice));
-            _averagePrice.SetText(ZString.Format("평균 판매가: {0:N0}", averagePrice));
+            _recentPrice.SetText(ZString.Format("최근 판매(x{0}): {1}", amount, CurrencyFormatHelper.FormatGold(latestPrice)));
         }
         public void SetOfferPrice(ulong price, bool isLower, uint amount = 1)
         {
             _offerPrice.SetTextWithoutNotify(ZString.Format("{0:N0}G", price));
-            _pricePerAmount.SetText(ZString.Format("개당: {0:N0}G", amount > 0 ? price / amount : price));
+            _pricePerAmount.SetText(ZString.Format("개당: {0}", CurrencyFormatHelper.FormatGold(amount > 0 ? price / amount : price)));
             _offerPrice.textComponent.color = isLower ? _badColor : Color.white;
         }
         public void SetInteract(bool canBargain)
@@ -213,11 +186,8 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        public async UniTask Show(CancellationToken ct = default)
+        public void Show()
         {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
-
             if (motionHandle.IsActive())
             {
                 motionHandle.Cancel();
@@ -227,72 +197,18 @@ namespace ElementalBlacksmithStory.UI
                             .WithEase(Ease.InOutBack)
                             .BindToLocalScale(_bargainUI)
                             .AddTo(gameObject);
-
-            await motionHandle.ToUniTask(_cts.Token)
-                            .SuppressCancellationThrow();
         }
-        public async UniTask ShowWarning(CancellationToken ct = default)
+        public void Hide()
         {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
-
             if (motionHandle.IsActive())
-            {
-                motionHandle.Cancel();
-            }
-            motionHandle = LSequence.Create()
-                                .Append(LMotion.Create(Vector3.zero, Vector3.one, ANIM_DURATION)
-                                        .WithEase(Ease.InOutBack)
-                                        .BindToLocalScale(_warningUI))
-                                .Append(LMotion.Create(Color.clear, rootPanelColor, ANIM_DURATION)
-                                        .WithEase(Ease.InOutBack)
-                                        .BindToColor(_warningPanel))
-                                .Run()
-                                .AddTo(gameObject);
-
-            await motionHandle.ToUniTask(_cts.Token)
-                            .SuppressCancellationThrow();
-        }
-        public async UniTask HideWarning(CancellationToken ct = default)
-        {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
-
-            if (motionHandle.IsActive())
-            {
-                motionHandle.Cancel();
-            }
-            motionHandle = LSequence.Create()
-                                .Append(LMotion.Create(Vector3.one, Vector3.zero, ANIM_DURATION)
-                                        .WithEase(Ease.InOutBack)
-                                        .BindToLocalScale(_warningUI))
-                                .Append(LMotion.Create(rootPanelColor, Color.clear, ANIM_DURATION)
-                                        .WithEase(Ease.InOutBack)
-                                        .BindToColor(_warningPanel))
-                                .Run()
-                                .AddTo(gameObject);
-
-            await motionHandle.ToUniTask(_cts.Token)
-                            .SuppressCancellationThrow();
-        }
-        public async UniTask Hide(CancellationToken ct = default)
-        {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
-
-            if (motionHandle.IsActive())
-
             {
                 motionHandle.Cancel();
             }
             motionHandle = LMotion.Create(Vector3.one, Vector3.zero, ANIM_DURATION)
                 .WithEase(Ease.InOutBack)
+                .WithOnComplete(_onHideComplete)
                 .BindToLocalScale(_bargainUI)
                 .AddTo(gameObject);
-
-            await motionHandle.ToUniTask(_cts.Token)
-                            .SuppressCancellationThrow();
-            _bargainUI.gameObject.SetActive(false);
         }
 
 

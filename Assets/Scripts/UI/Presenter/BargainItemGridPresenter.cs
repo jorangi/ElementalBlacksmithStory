@@ -17,12 +17,6 @@ namespace ElementalBlacksmithStory.UI
     /// </summary>
     public class BargainItemGridPresenter : IDisposable
     {
-        private static readonly ItemCategory[] ValideCategories = new[]
-        {
-            ItemCategory.Weapon,
-            ItemCategory.Material,
-            ItemCategory.Rune,
-        };
         private readonly CompositeDisposable _disposables = new();
         private readonly PlayerData _playerData;
         private readonly TradingPostService _tradingPostService;
@@ -38,7 +32,6 @@ namespace ElementalBlacksmithStory.UI
         private readonly HashSet<uint> _checkedItemIds = new(128);
         private readonly Dictionary<uint, uint> _selectedAmounts = new(128);
         public readonly List<IShopItem> _registeredBuffer = new(128);
-        private ReactiveProperty<int> _currentCategoryIndex = new(0);
         private readonly BargainRegisterItemDetailPresenter _detailPresenter;
         private readonly ForgeManager _forgeManager;
         [Inject]
@@ -65,12 +58,6 @@ namespace ElementalBlacksmithStory.UI
             _weaponSpriteLoader = weaponSpriteLoader;
             _materialSpriteLoader = materialSpriteLoader;
             _runeSpriteLoader = runeSpriteLoader;
-            _currentCategoryIndex.Subscribe(this, static (index, self) =>
-            {
-                ItemCategory category = ValideCategories[index];
-                self._view.SetCategoryName(GetCategoryName(category));
-                self.LoadItemsByCategory(category).Forget();
-            }).AddTo(_disposables);
             _view.OnRegisterButtonAsObservable()
                         .Subscribe((this, shopItemGridPresenter), static (_, state) =>
                         {
@@ -105,55 +92,54 @@ namespace ElementalBlacksmithStory.UI
                             self.Hide();
                         })
                         .AddTo(_disposables);
-            _view.OnNextCategoryButtonAsObservable()
-                        .Subscribe(this, static (_, self) =>
-                        {
-                            self.NextCategory();
-                        })
-                        .AddTo(_disposables);
-            _view.OnPrevCategoryButtonAsObservable()
-                        .Subscribe(this, static (_, self) =>
-                        {
-                            self.PrevCategory();
-                        })
-                        .AddTo(_disposables);
+            _view.OnCategoryAsObservable
+                .Subscribe(this, static (category, self) =>
+                {
+                    self._view.SetSelectedTab(category);
+                    self.LoadItemsByCategory(category: category).Forget();
+                })
+                .AddTo(_disposables);
             _registerEventSubscriber.Subscribe(e =>
             {
-                if (_displayItems.TryGetValue(e._itemId, out var item))
+                if (!_displayItems.TryGetValue(e._itemId, out _)) return;
+
+                if (e._amount == 0)
                 {
-                    _checkedItemIds.Add(e._itemId);
-                    _selectedAmounts[e._itemId] = e._amount;
-                    _view.SetCardChecked(e._itemId, true, e._amount);
+                    _checkedItemIds.Remove(e._itemId);
+                    _selectedAmounts.Remove(e._itemId);
+                    _view.SetCardChecked(e._itemId, false);
+                    return;
                 }
+
+                _checkedItemIds.Add(e._itemId);
+                _selectedAmounts[e._itemId] = e._amount;
+                _view.SetCardChecked(e._itemId, true, e._amount);
             }).AddTo(_disposables);
             _view.OnCardClick
                 .ThrottleFirst(TimeSpan.FromMilliseconds(100))
-                        .Subscribe(this, static (clickedItem, self) =>
-                        {
-                            if (self._checkedItemIds.Remove(clickedItem.ItemId))
-                            {
-                                self._selectedAmounts.Remove(clickedItem.ItemId);
-                                clickedItem.Check(false);
-                                return;
-                            }
-                            if (clickedItem.IsMutitple)
-                            {
-                                if (self._displayItems.TryGetValue(clickedItem.ItemId, out var item))
-                                {
-                                    self._detailPresenter.SetData(item).Forget();
-                                    self._detailPresenter.Show();
-                                    return;
-                                }
-                                Debug.LogWarning($"[BargainItemGridPresenter] 아이템을 찾을 수 없습니다 ItemId : {clickedItem.ItemId}");
-                                return;
-                            }
-                            else
-                            {
-                                self._checkedItemIds.Add(clickedItem.ItemId);
-                                self._selectedAmounts[clickedItem.ItemId] = 1;
-                                clickedItem.Check(true);
-                            }
-                        }).AddTo(_disposables);
+                .Subscribe(this, static (clickedItem, self) =>
+                {
+                    if (self._checkedItemIds.Remove(clickedItem.ItemId))
+                    {
+                        self._selectedAmounts.Remove(clickedItem.ItemId);
+                        clickedItem.Check(false);
+                        self._detailPresenter.ClearIfSelected(clickedItem.ItemId);
+                        return;
+                    }
+
+                    if (!self._displayItems.TryGetValue(clickedItem.ItemId, out var item))
+                    {
+                        Debug.LogWarning($"[BargainItemGridPresenter] 아이템을 찾을 수 없습니다 ItemId : {clickedItem.ItemId}");
+                        return;
+                    }
+
+                    self._checkedItemIds.Add(clickedItem.ItemId);
+                    self._selectedAmounts[clickedItem.ItemId] = 1;
+                    clickedItem.SetAmount(1);
+                    clickedItem.Check(true);
+                    self._detailPresenter.SetData(item).Forget();
+                })
+                .AddTo(_disposables);
         }
         /// <summary>
         /// 플레이어 인벤토리에서 지정한 카테고리에 해당하는 아이템을 조회해 뷰에 등록하는 함수
@@ -216,32 +202,9 @@ namespace ElementalBlacksmithStory.UI
                     break;
             }
         }
-        /// <summary>
-        /// 카테고리 별 한글 이름 치환 헬퍼 함수
-        /// </summary>
-        /// <param name="category"></param>
-        /// <returns></returns>
-        private static string GetCategoryName(ItemCategory category) =>
-        category switch
-        {
-            ItemCategory.Weapon => "무기",
-            ItemCategory.Material => "재료",
-            ItemCategory.Rune => "룬",
-            _ => string.Empty,
-        };
-        private void NextCategory()
-        {
-            _currentCategoryIndex.Value = (_currentCategoryIndex.Value + 1) % ValideCategories.Length;
-        }
-        private void PrevCategory()
-        {
-            _currentCategoryIndex.Value = (_currentCategoryIndex.Value - 1 + ValideCategories.Length) % ValideCategories.Length;
-        }
         public void Show()
         {
-            ItemCategory category = ValideCategories[_currentCategoryIndex.Value];
-            _view.SetCategoryName(GetCategoryName(category));
-            LoadItemsByCategory(category).Forget();
+            _detailPresenter.Clear();
             _uiBackPanelPresenter.Show();
             _view.Show().Forget();
         }
@@ -250,6 +213,7 @@ namespace ElementalBlacksmithStory.UI
             _view.UnCheckAll();
             _checkedItemIds.Clear();
             _selectedAmounts.Clear();
+            _detailPresenter.Clear();
             _view.Hide().Forget();
             _uiBackPanelPresenter.Hide();
         }

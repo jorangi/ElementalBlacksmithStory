@@ -11,6 +11,7 @@ namespace ElementalBlacksmithStory.Data
         Wind,       // 바람
         Earth,      // 땅
         Holy,       // 신성
-        Dark        // 어둠
+        Dark,        // 어둠
+        None        //무속성
     }
 }

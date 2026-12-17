@@ -318,13 +318,31 @@ namespace ElementalBlacksmithStory.UI.Strategy
                         RecipeMaterial req = recipe.recipeMaterials[m];
                         if (req.material == null) continue;
 
-                        uint owned = _playerData != null && _playerData.MaterialInventory != null
-                            ? _playerData.MaterialInventory.GetCount(req.material)
-                            : 0;
-
-                        if (owned < req.count)
+                        if (req.material is SO_MaterialData matData)
                         {
-                            _currentBranchDeficitMatIds.Add(req.material.Id);
+                            uint owned = _playerData != null && _playerData.MaterialInventory != null
+                                ? _playerData.MaterialInventory.GetCount(matData)
+                                : 0;
+
+                            if (owned < req.count)
+                            {
+                                _currentBranchDeficitMatIds.Add(matData.Id);
+                            }
+                        }
+                        else if (req.material is SO_WeaponData weaponData)
+                        {
+                            uint requiredCount = RecipeKeyHelper.GetRequiredAdditionalWeaponCount(weaponData.Id, req.count, currentWeapon);
+                            if (requiredCount > 0)
+                            {
+                                int owned = _playerData != null && _playerData.EquipmentInventory != null
+                                    ? _playerData.EquipmentInventory.GetCountByWeaponId(weaponData.Id, currentWeapon)
+                                    : 0;
+
+                                if (owned < requiredCount)
+                                {
+                                    _currentBranchDeficitMatIds.Add(weaponData.Id);
+                                }
+                            }
                         }
                     }
                 }
@@ -342,10 +360,14 @@ namespace ElementalBlacksmithStory.UI.Strategy
                         for (int um = 0; um < upperRecipe.recipeMaterials.Count; um++)
                         {
                             RecipeMaterial upperReq = upperRecipe.recipeMaterials[um];
-                            if (upperReq.material != null)
+                            if (upperReq.material == null) continue;
+
+                            if (upperReq.material is SO_WeaponData && upperReq.material.Id == nextWeapon.Id && upperReq.count <= 1)
                             {
-                                _upperBranchMatIds.Add(upperReq.material.Id);
+                                continue;
                             }
+
+                            _upperBranchMatIds.Add(upperReq.material.Id);
                         }
                     }
                 }

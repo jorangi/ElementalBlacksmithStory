@@ -87,6 +87,12 @@ namespace ElementalBlacksmithStory.UI
                     self._soundPublisher.Publish(new PlaySoundEvent(40108));
                 })
                 .AddTo(_disposables);
+
+            _runeEquipView.OnChangeWeaponButtonAsObservable()
+                .Subscribe(this, static (_, self) =>
+                {
+                })
+                .AddTo(_disposables);
         }
         public void SetWeapon(Weapon weapon)
         {
@@ -112,6 +118,7 @@ namespace ElementalBlacksmithStory.UI
             if (weapon == null || weapon.Data == null) return;
             Sprite sprite = await _weaponspriteLoader.GetSprite(weapon.WeaponId);
             _runeEquipView.SetWeapon(sprite, weapon.Data.weaponName);
+            _runeEquipView.SetWeaponAttribute(ElementTypeHelper.FormatAttributes(weapon.Data.elementTypes));
         }
         public void Show()
         {
@@ -305,7 +312,7 @@ namespace ElementalBlacksmithStory.UI
                         parameters = new Dictionary<string, object>
                         {
                             { "cost", cost },
-                            { "costText", cost.ToString("N0") }
+                            { "costText", CurrencyFormatHelper.FormatKoreanUnit(cost) }
                         };
                     }
                     else

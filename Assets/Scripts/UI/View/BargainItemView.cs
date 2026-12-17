@@ -3,7 +3,7 @@ using TMPro;
 
 namespace ElementalBlacksmithStory.UI
 {
-    public class BargainItemView : ShopItemViewBase
+    public class BargainItemView : ShopItemView
     {
         public override void SetPrice(ulong price)
         {

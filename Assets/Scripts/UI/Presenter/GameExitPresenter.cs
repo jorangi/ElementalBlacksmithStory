@@ -7,12 +7,11 @@ using VContainer.Unity;
 
 namespace ElementalBlacksmithStory.UI
 {
-    public class GameExitPresenter :IDisposable
+    public class GameExitPresenter : IDisposable
     {
         private readonly GameExitView _view;
         private readonly SettingsPresenter _settingsPresenter;
         private readonly WeaponTreePresenter _weaponTreePresenter;
-        private readonly SelectMaterialAmountView _selectMaterialAmountView;
         private readonly CompositeDisposable _disposables = new();
 
         [Inject]
@@ -20,17 +19,15 @@ namespace ElementalBlacksmithStory.UI
             GameExitView view,
             SettingsPresenter settingsPresenter,
             WeaponTreePresenter weaponTreePresenter,
-            SelectMaterialAmountView selectMaterialAmountView,
             IPublisher<GameExitEvent> exitPub
         )
         {
             view.OnExitButtonAsObservable().Subscribe(exitPub, static (_, pub) =>
             {
-                pub.Publish(new GameExitEvent{});
+                pub.Publish(new GameExitEvent { });
             }).AddTo(_disposables);
             _settingsPresenter = settingsPresenter;
             _weaponTreePresenter = weaponTreePresenter;
-            _selectMaterialAmountView = selectMaterialAmountView;
             _view = view;
         }
 
@@ -51,10 +48,6 @@ namespace ElementalBlacksmithStory.UI
             else if (_weaponTreePresenter.IsActivated)
             {
                 _weaponTreePresenter.Hide();
-            }
-            else if (_selectMaterialAmountView.IsActivated)
-            {
-                _selectMaterialAmountView.Hide();
             }
             else
             {

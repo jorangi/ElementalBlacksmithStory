@@ -1,6 +1,7 @@
 using System.Threading;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
+using ElementalBlacksmithStory.Core;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -97,13 +98,13 @@ namespace ElementalBlacksmithStory.UI
                 double t = Mathf.Clamp01(elapsed / duration);
 
                 _currentQuickSellPrice = (ulong)(startPrice + (endPrice - startPrice) * t);
-                _quickSellPriceText.SetText(ZString.Format("<size=60%><sprite name=\"CoinSack\"></size>{0:N0} G", _currentQuickSellPrice));
+                _quickSellPriceText.SetText(CurrencyFormatHelper.FormatGoldWithIcon(_currentQuickSellPrice));
 
                 await UniTask.Yield(PlayerLoopTiming.Update, token);
             }
 
             _currentQuickSellPrice = targetPrice;
-            _quickSellPriceText.SetText(ZString.Format("<size=60%><sprite name=\"CoinSack\"></size>{0:N0} G", _currentQuickSellPrice));
+            _quickSellPriceText.SetText(CurrencyFormatHelper.FormatGoldWithIcon(_currentQuickSellPrice));
         }
     }
 }

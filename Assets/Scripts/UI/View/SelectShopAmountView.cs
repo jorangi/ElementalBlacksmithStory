@@ -1,5 +1,6 @@
 using System;
 using Cysharp.Text;
+using ElementalBlacksmithStory.Core;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -49,7 +50,7 @@ namespace ElementalBlacksmithStory.UI
             if (iconImage != null) iconImage.sprite = sprite;
             if (materialNameText != null)
             {
-                materialNameText.SetText(ZString.Format("{0}({1:N0})", name, unitPrice));
+                materialNameText.SetText(ZString.Format("{0}({1})", name, CurrencyFormatHelper.FormatKoreanUnit(unitPrice)));
             }
             MaterialCount = maxAmount;
             SetAmount(currentAmount);
@@ -100,7 +101,7 @@ namespace ElementalBlacksmithStory.UI
         {
             if (finalPrice != null)
             {
-                finalPrice.SetText(ZString.Format("총합: <sprite name=\"CoinSack\">{0:N0}", price));
+                finalPrice.SetText(ZString.Format("총합: <sprite name=\"CoinSack\">{0}", CurrencyFormatHelper.FormatKoreanUnit(price)));
             }
         }
 
@@ -108,7 +109,7 @@ namespace ElementalBlacksmithStory.UI
         {
             if (remainingWallet != null)
             {
-                remainingWallet.SetText(ZString.Format("잔여금: {0:N0}", money));
+                remainingWallet.SetText(ZString.Format("잔여금: {0}", CurrencyFormatHelper.FormatKoreanUnit(money)));
             }
         }
 

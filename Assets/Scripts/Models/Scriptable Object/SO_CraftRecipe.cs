@@ -8,7 +8,7 @@ namespace ElementalBlacksmithStory.Data
     [Serializable]
     public struct RecipeMaterial
     {
-        public SO_MaterialData material;
+        public BaseMaterialData material;
         public uint count;
     }
 

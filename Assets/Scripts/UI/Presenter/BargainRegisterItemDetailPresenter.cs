@@ -17,6 +17,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly WeaponSpriteLoader _weaponSpriteLoader;
         private readonly MaterialSpriteLoader _materialSpriteLoader;
         private readonly RuneSpriteLoader _runeSpriteLoade;
+        private readonly IPublisher<RegisterBargainItemEvent> _registerEventPublisher;
         private readonly CompositeDisposable _disposables = new();
         private IShopItem _cachedItem = null;
         private uint _registerAmount = 0;
@@ -34,48 +35,56 @@ namespace ElementalBlacksmithStory.UI
             _weaponSpriteLoader = weaponSpriteLoader;
             _materialSpriteLoader = materialSpriteLoader;
             _runeSpriteLoade = runeSpriteLoader;
-            _view.OnRegisterButtonAsObservable()
-                .Subscribe((this, registerEventPublisher), static (_, state) =>
-                {
-                    if (state.Item1._registerAmount > 0)
-                        state.registerEventPublisher.Publish(new RegisterBargainItemEvent
-                        {
-                            _itemId = state.Item1._cachedItem.ItemId,
-                            _amount = state.Item1._registerAmount
-                        });
-                    state.Item1.Hide();
-                }).AddTo(_disposables);
-            _view.OnCancelButtonAsObservable()
-                .Subscribe(this, static (_, self) =>
-                {
-                    self.Hide();
-                }).AddTo(_disposables);
+            _registerEventPublisher = registerEventPublisher;
             _view.OnIncreaseButtonAsObservable()
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    if (self._registerAmount + 1 > self._cachedItem.Count) self._registerAmount = 1;
-                    else self._registerAmount = Math.Clamp(self._registerAmount + 1, 0, self._cachedItem.Count);
+                    if (self._cachedItem == null) return;
+                    self._registerAmount = self._registerAmount + 1 > self._cachedItem.Count
+                        ? 1u
+                        : Math.Clamp(self._registerAmount + 1, 0u, self._cachedItem.Count);
                     self._view.SetRegisterAmount(self._registerAmount);
+                    self._registerEventPublisher.Publish(new RegisterBargainItemEvent
+                    {
+                        _itemId = self._cachedItem.Id,
+                        _amount = self._registerAmount
+                    });
                 }).AddTo(_disposables);
             _view.OnDecreaseButtonAsObservable()
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._registerAmount = Math.Clamp(self._registerAmount - 1, 0, self._cachedItem.Count);
+                    if (self._cachedItem == null) return;
+                    self._registerAmount = self._registerAmount > 0
+                        ? Math.Clamp(self._registerAmount - 1, 0u, self._cachedItem.Count)
+                        : 0u;
                     self._view.SetRegisterAmount(self._registerAmount);
+                    self._registerEventPublisher.Publish(new RegisterBargainItemEvent
+                    {
+                        _itemId = self._cachedItem.Id,
+                        _amount = self._registerAmount
+                    });
                 }).AddTo(_disposables);
             _view.OnAmountChangedAsObservable()
                 .Subscribe(this, static (amount, self) =>
                 {
-                    self._registerAmount = Math.Clamp(amount, 0, self._cachedItem.Count);
+                    if (self._cachedItem == null) return;
+                    self._registerAmount = Math.Clamp(amount, 0u, self._cachedItem.Count);
                     self._view.SetRegisterAmount(self._registerAmount);
+                    self._registerEventPublisher.Publish(new RegisterBargainItemEvent
+                    {
+                        _itemId = self._cachedItem.Id,
+                        _amount = self._registerAmount
+                    });
                 }).AddTo(_disposables);
         }
         public async UniTask SetData(IShopItem item, CancellationToken ct = default)
         {
             if (item == null) return;
             _cachedItem = item;
+            _registerAmount = item.Count > 0 ? 1u : 0u;
+            _view.SetRegisterAmount(_registerAmount);
             Sprite sprite = null;
             try
             {
@@ -102,17 +111,20 @@ namespace ElementalBlacksmithStory.UI
             {
                 Debug.LogError($"[BargainRegisterItemDetailPresenter] {e.Message}");
             }
-            _view.SetData(item.Name, sprite, item.Count);
+            _view.SetData(item.Name, sprite);
         }
-        public void Show()
+        public void Clear()
         {
+            _cachedItem = null;
             _registerAmount = 0;
-            _view.SetRegisterAmount(0);
-            _view.Show().Forget();
+            _view.SetEmptyState(true);
         }
-        public void Hide()
+        public void ClearIfSelected(uint itemId)
         {
-            _view.Hide().Forget();
+            if (_cachedItem != null && _cachedItem.Id == itemId)
+            {
+                Clear();
+            }
         }
         public void Dispose()
         {

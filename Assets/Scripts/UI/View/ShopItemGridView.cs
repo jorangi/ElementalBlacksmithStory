@@ -3,6 +3,7 @@ using Cysharp.Text;
 using R3;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Pool;
 using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
@@ -17,30 +18,86 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private GameObject _registerBargainItemPrefab;
         [SerializeField] private Button _refreshButton;
         [SerializeField] private TextMeshProUGUI _refreshTimer;
+        private IObjectPool<ShopItemView> _shopItemPool;
+        private IObjectPool<ShopItemView> _bargainItemPool;
 
-        private readonly Dictionary<uint, ShopItemViewBase> _itemViews = new();
+        private readonly Dictionary<uint, ShopItemView> _itemViews = new();
         private GameObject _registerItemCardInstance;
+
+        private bool _isBargain = false;
 
         private void Awake()
         {
-            Debug.Log($"[ShopItemGridView] Awake - _gridContainer: {_gridContainer}, _itemPrefab: {_itemPrefab}, _equipmentItemPrefab: {_equipmentItemPrefab}");
+            _shopItemPool = new ObjectPool<ShopItemView>(
+                createFunc: () =>
+                {
+                    var card = Instantiate(_itemPrefab, _gridContainer).GetComponent<ShopItemView>();
+                    return card;
+                },
+                actionOnGet: card =>
+                {
+                    if (card != null)
+                    {
+                        card.gameObject.SetActive(true);
+                        card.transform.SetAsLastSibling();
+                    }
+                },
+                actionOnRelease: card =>
+                {
+                    if (card != null)
+                        card.gameObject.SetActive(false);
+                },
+                actionOnDestroy: card =>
+                {
+                    if (card != null) Destroy(card.gameObject);
+                },
+                defaultCapacity: 50,
+                maxSize: 200
+            );
+            _bargainItemPool = new ObjectPool<ShopItemView>(
+                createFunc: () =>
+                {
+                    var card = Instantiate(_bargainItemPrefab, _gridContainer).GetComponent<ShopItemView>();
+                    return card;
+                },
+                actionOnGet: card =>
+                {
+                    if (card != null)
+                    {
+                        card.gameObject.SetActive(true);
+                        card.transform.SetAsLastSibling();
+                    }
+                },
+                actionOnRelease: card =>
+                {
+                    if (card != null)
+                        card.gameObject.SetActive(false);
+                },
+                actionOnDestroy: card =>
+                {
+                    if (card != null) Destroy(card.gameObject);
+                },
+                defaultCapacity: 10,
+                maxSize: 20
+            );
+
         }
 
         /// <summary>
         /// 특정 아이템 ID의 뷰 반환
         /// </summary>
-        public ShopItemViewBase GetItemView(uint itemId) => _itemViews.TryGetValue(itemId, out var view) ? view : null;
+        public ShopItemView GetItemView(uint itemId) => _itemViews.TryGetValue(itemId, out var view) ? view : null;
 
         /// <summary>
         /// 현재 생성된 모든 아이템 뷰 반환
         /// </summary>
-        public IEnumerable<ShopItemViewBase> GetAllItemViews() => _itemViews.Values;
+        public IEnumerable<ShopItemView> GetAllItemViews() => _itemViews.Values;
 
         /// <summary>
         /// 그리드에 새 아이템을 생성하여 배치.
         /// bundleCount는 고정 묶음 판매 단위이며, 낱개 판매인 일반 상점에서는 1입니다.
         /// </summary>
-        public ShopItemViewBase CreateItem(
+        public ShopItemView CreateItem(
             uint itemId,
             string itemName,
             ulong price,
@@ -49,9 +106,9 @@ namespace ElementalBlacksmithStory.UI
             bool isBargain = false,
             uint bundleCount = 1)
         {
-            if (_gridContainer == null || _itemPrefab == null)
+            if (_gridContainer == null || (!isBargain && _itemPrefab == null) || (isBargain && _bargainItemPrefab == null))
             {
-                Debug.LogWarning($"[ShopItemGridView] _gridContainer is null: {_gridContainer == null}, _itemPrefab is null: {_itemPrefab == null}");
+                Debug.LogWarning($"[ShopItemGridView] _gridContainer is null: {_gridContainer == null}, {(isBargain ? $"_bargainItemPrefab is null:{_bargainItemPrefab == null}" : $"_itemPrefab is null:{_itemPrefab == null}")}");
                 return null;
             }
 
@@ -60,29 +117,16 @@ namespace ElementalBlacksmithStory.UI
             {
                 RemoveItem(itemId);
             }
+            _isBargain = isBargain;
+            IObjectPool<ShopItemView> objectPool = isBargain ? _bargainItemPool : _shopItemPool;
 
-            GameObject prefabToUse;
-            if (isBargain)
-            {
-                if (isUniqueItem)
-                {
-                    prefabToUse = _bargainEquipmentItemPrefab != null ? _bargainEquipmentItemPrefab : _equipmentItemPrefab;
-                }
-                else
-                {
-                    prefabToUse = _bargainItemPrefab != null ? _bargainItemPrefab : _itemPrefab;
-                }
-            }
-            else
-            {
-                prefabToUse = (isUniqueItem && _equipmentItemPrefab != null) ? _equipmentItemPrefab : _itemPrefab;
-            }
 
-            GameObject instance = Instantiate(prefabToUse, _gridContainer);
-            instance.name = $"{itemName}_{itemId}";
-
-            if (instance.TryGetComponent<ShopItemViewBase>(out var itemView))
+            var itemView = objectPool.Get();
+            if (itemView != null)
             {
+#if UNITY_EDITOR
+                itemView.gameObject.name = $"{itemName}_{itemId}";
+#endif
                 itemView.SetData(itemId, itemName, price, icon, isUniqueItem, bundleCount);
                 _itemViews[itemId] = itemView;
 
@@ -94,7 +138,7 @@ namespace ElementalBlacksmithStory.UI
                 return itemView;
             }
 
-            Debug.LogError($"[ShopItemGridView] {prefabToUse.name}에 ShopItemViewBase 컴포넌트가 존재하지 않습니다.");
+            Debug.LogError($"[ShopItemGridView]ShopItemView 컴포넌트가 존재하지 않습니다.");
             return null;
         }
 
@@ -108,7 +152,8 @@ namespace ElementalBlacksmithStory.UI
                 _itemViews.Remove(itemId);
                 if (itemView != null)
                 {
-                    Destroy(itemView.gameObject);
+                    IObjectPool<ShopItemView> objectPool = _isBargain ? _bargainItemPool : _shopItemPool;
+                    objectPool.Release(itemView);
                 }
             }
         }
@@ -116,7 +161,7 @@ namespace ElementalBlacksmithStory.UI
         /// <summary>
         /// 판매 등록 전용 카드(+ 버튼) 생성
         /// </summary>
-        public ShopItemViewBase CreateRegisterCard()
+        public ShopItemView CreateRegisterCard()
         {
             if (_gridContainer == null || _registerBargainItemPrefab == null)
             {
@@ -133,7 +178,7 @@ namespace ElementalBlacksmithStory.UI
             _registerItemCardInstance.name = "RegisterBargainItemCard";
             _registerItemCardInstance.transform.SetAsLastSibling();
 
-            if (_registerItemCardInstance.TryGetComponent<ShopItemViewBase>(out var itemView))
+            if (_registerItemCardInstance.TryGetComponent<ShopItemView>(out var itemView))
             {
                 return itemView;
             }
@@ -158,15 +203,14 @@ namespace ElementalBlacksmithStory.UI
         /// </summary>
         public void Clear()
         {
-            _itemViews.Clear();
-            _registerItemCardInstance = null;
-
-            if (_gridContainer == null) return;
-
-            foreach (Transform child in _gridContainer)
+            foreach (var itemView in _itemViews.Values)
             {
-                Destroy(child.gameObject);
+                if (itemView == null) continue;
+                IObjectPool<ShopItemView> objectPool = _isBargain ? _bargainItemPool : _shopItemPool;
+                objectPool.Release(itemView);
             }
+            _itemViews.Clear();
+            RemoveRegisterCard();
         }
         public Observable<Unit> OnRefreshButtonAsObservable()
         {

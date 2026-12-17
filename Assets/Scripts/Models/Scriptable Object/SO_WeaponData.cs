@@ -41,6 +41,7 @@ namespace ElementalBlacksmithStory.Data
         public ulong basePrice; // 외부에서 책정됨
         public ulong price; // 외부에서 책정됨
         public ulong cumulativeBasePrice;
+        public override string DisplayName => weaponName;
         public override ulong Value => basePrice;
 #if UNITY_EDITOR
         [ContextMenu("SO_WeaponData 자동 등록")]

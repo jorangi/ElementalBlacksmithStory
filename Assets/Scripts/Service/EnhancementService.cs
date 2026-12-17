@@ -200,7 +200,7 @@ namespace ElementalBlacksmithStory.Core
             // -> 현재 _selectedMaterials(유저가 선택한 재료)를 기반으로 완전 일치 레시피 탐색!
             if (!autoFillMaterials || cachedPinnedWeaponEnhancePath == null || cachedPinnedWeaponEnhancePath.Count == 0)
             {
-                newRecipe = _recipeKeyHelper.FindMatchingRecipe(_selectedMaterials, currentWeaponData.recipes);
+                newRecipe = _recipeKeyHelper.FindMatchingRecipe(_selectedMaterials, currentWeaponData.recipes, _currentWeapon);
                 _currentRecipe = newRecipe;
 
                 if (newRecipe != null)
@@ -259,12 +259,11 @@ namespace ElementalBlacksmithStory.Core
                     _selectedMaterials.Clear();
                     if (newRecipe.recipeMaterials != null)
                     {
-                        foreach (var rm in newRecipe.recipeMaterials)
+                        for (int i = 0; i < newRecipe.recipeMaterials.Count; i++)
                         {
-                            if (rm.material != null)
-                            {
-                                _selectedMaterials[rm.material] = rm.count;
-                            }
+                            var rm = newRecipe.recipeMaterials[i];
+                            if (rm.material == null || RecipeKeyHelper.IsWeaponId(rm.material.Id)) continue;
+                            _selectedMaterials[rm.material] = rm.count;
                         }
                     }
                     _changedSelectedMaterialPublisher.Publish(new ChangeSelectedMaterialsEvent(true, _selectedMaterials));
@@ -311,7 +310,7 @@ namespace ElementalBlacksmithStory.Core
             // 핀이 꽂혀있지 않다면, 현재 투입된 재료 기반으로 레시피 탐색 (이전 레시피 잔류 방지)
             if (pinnedRecipeId == 0 || _currentRecipe == null)
             {
-                _currentRecipe = _recipeKeyHelper.FindMatchingRecipe(materials, _currentWeapon.Data.recipes);
+                _currentRecipe = _recipeKeyHelper.FindMatchingRecipe(materials, _currentWeapon.Data.recipes, _currentWeapon);
             }
 
             // [미해금 / 미지의 레시피 조합 처리]
@@ -366,6 +365,11 @@ namespace ElementalBlacksmithStory.Core
                 }
 
                 // 2) 조합 결과는 맞지만 아직 해금되지 않은 레시피인 경우
+                if (!HasRequiredRecipeMaterials(_currentRecipe, _currentWeapon, out EnhanceResult ununlockedLackResult))
+                {
+                    return ununlockedLackResult;
+                }
+
                 cost = _currentWeapon.BasePrice;
                 foreach (var kv in materials)
                 {
@@ -381,7 +385,9 @@ namespace ElementalBlacksmithStory.Core
 
                 totalCost += cost;
 
-                ConsumeMaterials(materials);
+                ConsumeRecipeMaterials(_currentRecipe, _currentWeapon);
+                _selectedMaterials.Clear();
+                _changedSelectedMaterialPublisher.Publish(new ChangeSelectedMaterialsEvent(true));
 
                 // 조합 결과가 존재하므로 정해진 본래 확률로 성공 판정
                 if (UnityEngine.Random.value <= _currentRecipe.recipeOutcome.chance)
@@ -421,29 +427,9 @@ namespace ElementalBlacksmithStory.Core
             RecipeOutcome result = _currentRecipe.recipeOutcome;
 
             // 레시피 선택됐을 때, 재료 판별
-            if (_currentRecipe.recipeMaterials != null)
+            if (!HasRequiredRecipeMaterials(_currentRecipe, _currentWeapon, out EnhanceResult lackResult))
             {
-                foreach (var rm in _currentRecipe.recipeMaterials)
-                {
-                    if (rm.material == null) continue;
-                    uint id = rm.material.Id;
-                    if (RecipeKeyHelper.IsWeaponId(id))
-                    {
-                        if (_equipmentInventory.GetCountByWeaponId(id) < rm.count)//무기로된 재료 부족한지 판단
-                        {
-                            Debug.LogWarning($"[EnhancementService] 무기 재료가 부족합니다: {rm.material.materialName} ({_equipmentInventory.GetCountByWeaponId(id)}/{rm.count})");
-                            return EnhanceResult.LACKOFMATERIALS_WEAPONS;
-                        }
-                    }
-                    else
-                    {
-                        if (_materialInventory.GetCount(rm.material) < rm.count) //일반 재료가 부족한건지
-                        {
-                            Debug.LogWarning($"[EnhancementService] 재료가 부족합니다: {rm.material.materialName} ({_materialInventory.GetCount(rm.material)}/{rm.count})");
-                            return EnhanceResult.LACKOFMATERIALS_PUREMATERIALS;
-                        }
-                    }
-                }
+                return lackResult;
             }
 
             cost = weapon.Cost;
@@ -454,22 +440,7 @@ namespace ElementalBlacksmithStory.Core
             }
             totalCost += cost;
 
-            if (_currentRecipe.recipeMaterials != null)
-            {
-                foreach (var rm in _currentRecipe.recipeMaterials)
-                {
-                    if (rm.material == null) continue;
-                    uint id = rm.material.Id;
-                    if (RecipeKeyHelper.IsWeaponId(id))
-                    {
-                        _equipmentInventory.RemoveByWeaponId(id, (int)rm.count);
-                    }
-                    else
-                    {
-                        _materialInventory.Get(rm.material, rm.count);
-                    }
-                }
-            }
+            ConsumeRecipeMaterials(_currentRecipe, _currentWeapon);
 
             _selectedMaterials.Clear();
             _changedSelectedMaterialPublisher.Publish(new ChangeSelectedMaterialsEvent(true));
@@ -515,6 +486,77 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
+        /// 레시피 요구 재료 보유 여부를 검사합니다 (현재 모루 위 무기는 1개 자동 충족).
+        /// </summary>
+        private bool HasRequiredRecipeMaterials(SO_CraftRecipe recipe, Weapon currentWeapon, out EnhanceResult failReason)
+        {
+            failReason = EnhanceResult.SUCESS;
+            if (recipe == null || recipe.recipeMaterials == null) return true;
+
+            for (int i = 0; i < recipe.recipeMaterials.Count; i++)
+            {
+                var rm = recipe.recipeMaterials[i];
+                if (rm.material == null || rm.count == 0) continue;
+
+                uint id = rm.material.Id;
+                if (RecipeKeyHelper.IsWeaponId(id))
+                {
+                    uint reqCount = RecipeKeyHelper.GetRequiredAdditionalWeaponCount(id, rm.count, currentWeapon);
+                    if (reqCount > 0)
+                    {
+                        int owned = _equipmentInventory.GetCountByWeaponId(id, currentWeapon);
+                        if (owned < reqCount)
+                        {
+                            Debug.LogWarning($"[EnhancementService] 무기 재료가 부족합니다: {rm.material.DisplayName} ({owned}/{reqCount})");
+                            failReason = EnhanceResult.LACKOFMATERIALS_WEAPONS;
+                            return false;
+                        }
+                    }
+                }
+                else if (rm.material is SO_MaterialData matData)
+                {
+                    uint owned = _materialInventory.GetCount(matData);
+                    if (owned < rm.count)
+                    {
+                        Debug.LogWarning($"[EnhancementService] 재료가 부족합니다: {rm.material.DisplayName} ({owned}/{rm.count})");
+                        failReason = EnhanceResult.LACKOFMATERIALS_PUREMATERIALS;
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 레시피 요구 재료를 인벤토리에서 차감합니다 (현재 모루 위 무기는 1개 제외).
+        /// </summary>
+        private void ConsumeRecipeMaterials(SO_CraftRecipe recipe, Weapon currentWeapon)
+        {
+            if (recipe == null || recipe.recipeMaterials == null) return;
+
+            for (int i = 0; i < recipe.recipeMaterials.Count; i++)
+            {
+                var rm = recipe.recipeMaterials[i];
+                if (rm.material == null || rm.count == 0) continue;
+
+                uint id = rm.material.Id;
+                if (RecipeKeyHelper.IsWeaponId(id))
+                {
+                    uint reqCount = RecipeKeyHelper.GetRequiredAdditionalWeaponCount(id, rm.count, currentWeapon);
+                    if (reqCount > 0)
+                    {
+                        _equipmentInventory.RemoveByWeaponId(id, (int)reqCount, currentWeapon);
+                    }
+                }
+                else if (rm.material is SO_MaterialData matData)
+                {
+                    _materialInventory.Get(matData, rm.count);
+                }
+            }
+        }
+
+        /// <summary>
         /// 투입된 재료를 인벤토리에서 차감하고 선택 상태를 초기화
         /// </summary>
         private void ConsumeMaterials(IReadOnlyDictionary<BaseMaterialData, uint> mats)
@@ -527,7 +569,7 @@ namespace ElementalBlacksmithStory.Core
                 uint id = kv.Key.Id;
                 if (RecipeKeyHelper.IsWeaponId(id))
                 {
-                    _equipmentInventory.RemoveByWeaponId(id, (int)kv.Value);
+                    _equipmentInventory.RemoveByWeaponId(id, (int)kv.Value, _currentWeapon);
                 }
                 else if (kv.Key is SO_MaterialData materialData)
                 {
@@ -552,29 +594,9 @@ namespace ElementalBlacksmithStory.Core
 
             RecipeOutcome result = _currentRecipe.recipeOutcome;
 
-            if (_currentRecipe.recipeMaterials != null)
+            if (!HasRequiredRecipeMaterials(_currentRecipe, _currentWeapon, out _))
             {
-                foreach (var rm in _currentRecipe.recipeMaterials)
-                {
-                    if (rm.material == null) continue;
-                    uint id = rm.material.Id;
-                    if (RecipeKeyHelper.IsWeaponId(id))
-                    {
-                        if (_equipmentInventory.GetCountByWeaponId(id) < rm.count)
-                        {
-                            Debug.LogWarning($"[EnhancementService] 무기 재료가 부족합니다: {rm.material.materialName} ({_equipmentInventory.GetCountByWeaponId(id)}/{rm.count})");
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        if (_materialInventory.GetCount(rm.material) < rm.count)
-                        {
-                            Debug.LogWarning($"[EnhancementService] 재료가 부족합니다: {rm.material.materialName} ({_materialInventory.GetCount(rm.material)}/{rm.count})");
-                            return;
-                        }
-                    }
-                }
+                return;
             }
 
             ulong cost = weapon.Cost;
@@ -585,22 +607,7 @@ namespace ElementalBlacksmithStory.Core
             }
             totalCost += cost;
 
-            if (_currentRecipe.recipeMaterials != null)
-            {
-                foreach (var rm in _currentRecipe.recipeMaterials)
-                {
-                    if (rm.material == null) continue;
-                    uint id = rm.material.Id;
-                    if (RecipeKeyHelper.IsWeaponId(id))
-                    {
-                        _equipmentInventory.RemoveByWeaponId(id, (int)rm.count);
-                    }
-                    else
-                    {
-                        _materialInventory.Get(rm.material, rm.count);
-                    }
-                }
-            }
+            ConsumeRecipeMaterials(_currentRecipe, _currentWeapon);
 
             bool success = UnityEngine.Random.value <= result.chance;
 

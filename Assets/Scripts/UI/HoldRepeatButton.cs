@@ -45,7 +45,7 @@ namespace ElementalBlacksmithStory.UI
 
             StopRepeat();
             _cts = new CancellationTokenSource();
-            _buttonSound?.PlaySound();
+            PlayButtonSound();
             _onTickSubject.OnNext(Unit.Default);
             RepeatLoopAsync(_cts.Token).Forget();
         }
@@ -71,6 +71,15 @@ namespace ElementalBlacksmithStory.UI
             _onTickSubject.Dispose();
         }
 
+        private void PlayButtonSound()
+        {
+            if (_buttonSound == null)
+            {
+                TryGetComponent(out _buttonSound);
+            }
+            _buttonSound?.PlaySound();
+        }
+
         private void StopRepeat()
         {
             if (_cts != null)
@@ -90,7 +99,7 @@ namespace ElementalBlacksmithStory.UI
             {
                 if (_button != null && (!_button.interactable || !_button.enabled)) break;
 
-                _buttonSound?.PlaySound();
+                PlayButtonSound();
                 _onTickSubject.OnNext(Unit.Default);
                 canceled = await UniTask.Delay(TimeSpan.FromSeconds(currentInterval), cancellationToken: ct).SuppressCancellationThrow();
                 if (canceled) return;

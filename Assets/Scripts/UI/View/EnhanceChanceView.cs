@@ -3,6 +3,7 @@ using UnityEngine;
 using TMPro;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
+using ElementalBlacksmithStory.Core;
 
 namespace ElementalBlacksmithStory.UI
 {
@@ -26,15 +27,15 @@ namespace ElementalBlacksmithStory.UI
             if (chance < 0f)
             {
                 chanceText.SetText(
-                    ZString.Format("??% <size=\"40%\">(-{0:N0} <sprite name=\"CoinSack\">)</size>",
-                    cost));
+                    ZString.Format("??% <size=\"40%\">(-{0} <sprite name=\"CoinSack\">)</size>",
+                    CurrencyFormatHelper.FormatKoreanUnit(cost)));
                 return;
             }
 
             chanceText.SetText(
-                ZString.Format("{0:F2}% <size=\"40%\">(-{1:N0} <sprite name=\"CoinSack\">)</size>",
+                ZString.Format("{0:F2}% <size=\"40%\">(-{1} <sprite name=\"CoinSack\">)</size>",
                 chance * 100.0f,
-                cost));
+                CurrencyFormatHelper.FormatKoreanUnit(cost)));
         }
 
         private const float ANIM_DURATION = 0.25f;

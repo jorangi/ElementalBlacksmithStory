@@ -1,6 +1,7 @@
 using System.Threading;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
+using ElementalBlacksmithStory.Core;
 using LitMotion;
 using LitMotion.Extensions;
 using R3;
@@ -124,7 +125,7 @@ namespace ElementalBlacksmithStory.UI
         {
             _highestBidder.SetText(ZString.Format("<color=white>상위 입찰자:</color> {0}", string.IsNullOrEmpty(bidder) ? "없음" : bidder == "player" ? "나" : bidder));
             _highestBidder.color = isMe ? _goodColor : bidder == "" ? Color.white : _badColor;
-            _highestBidPrice.SetText(ZString.Format("<color=white>현재 입찰액:</color> {0:N0}", price));
+            _highestBidPrice.SetText(ZString.Format("<color=white>현재 입찰액:</color> {0}", CurrencyFormatHelper.FormatGold(price)));
             _highestBidPrice.color = isMe ? _goodColor : bidder == "" ? Color.white : _badColor;
         }
         public void SetBidPrice(ulong price)

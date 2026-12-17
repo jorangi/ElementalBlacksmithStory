@@ -166,12 +166,16 @@ namespace ElementalBlacksmithStory.Inventory
         /// </summary>
         /// <param name="weaponId"></param>
         /// <returns></returns>
-        public int GetCountByWeaponId(uint weaponId)
+        public int GetCountByWeaponId(uint weaponId, Weapon excludeWeapon = null)
         {
             int count = 0;
-            foreach (var i in _inventory)
+            for (int i = 0; i < _inventory.Count; i++)
             {
-                if (i != null && i.WeaponId == weaponId) count++;
+                var item = _inventory[i];
+                if (item != null && !ReferenceEquals(item, excludeWeapon) && item.WeaponId == weaponId)
+                {
+                    count++;
+                }
             }
             return count;
         }
@@ -180,15 +184,17 @@ namespace ElementalBlacksmithStory.Inventory
         /// </summary>
         /// <param name="weaponId">제거할 아이템 id</param>
         /// <param name="count">해당 아이템을 몇개 제거할지, 기본 값 -1: 선택된 id를 지닌 모든 슬롯을 비움</param>
+        /// <param name="excludeWeapon">제외할 무기 인스턴스</param>
         /// <returns></returns>
-        public bool RemoveByWeaponId(uint weaponId, int count = -1)
+        public bool RemoveByWeaponId(uint weaponId, int count = -1, Weapon excludeWeapon = null)
         {
-            if (count > 0 && GetCountByWeaponId(weaponId) < count)
+            if (count == 0) return true;
+            if (count > 0 && GetCountByWeaponId(weaponId, excludeWeapon) < count)
                 return false;
             for (int i = _inventory.Count - 1; i >= 0; i--)
             {
                 var item = _inventory[i];
-                if (item != null && item.WeaponId == weaponId)
+                if (item != null && !ReferenceEquals(item, excludeWeapon) && item.WeaponId == weaponId)
                 {
                     Remove((uint)i);
                     count--;

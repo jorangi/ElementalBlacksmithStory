@@ -2,7 +2,7 @@ using Cysharp.Text;
 
 namespace ElementalBlacksmithStory.UI
 {
-    public class BargainEquipmentItemView : EquipmentShopItemView
+    public class BargainEquipmentItemView : ShopItemView
     {
         public override void SetPrice(ulong price)
         {

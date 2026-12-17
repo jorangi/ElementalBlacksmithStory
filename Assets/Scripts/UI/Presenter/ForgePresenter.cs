@@ -19,7 +19,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly EnhancementService _service;
         private readonly ForgeManager _forgeManager;
         private readonly PlayerData _playerData;
-        private readonly WeaponTreePresenter _weaponTreePresenter;
+        private readonly WeaponCodexPresenter _weaponCodexPresenter;
         private readonly InventoryPresenter _inventoryPresenter;
 
         public ForgePresenter(
@@ -29,7 +29,7 @@ namespace ElementalBlacksmithStory.UI
             PlayerData playerData,
             SO_WeaponDatabase weaponDB,
             ISubscriber<ChangeWeaponEvent> weaponChangeSubscriber,
-            WeaponTreePresenter weaponTreePresenter,
+            WeaponCodexPresenter weaponCodexPresenter,
             InventoryPresenter inventoryPresenter
         )
         {
@@ -38,10 +38,9 @@ namespace ElementalBlacksmithStory.UI
             _forgeManager = forgeManager;
             _playerData = playerData;
             _weaponDB = weaponDB;
-            _weaponTreePresenter = weaponTreePresenter;
+            _weaponCodexPresenter = weaponCodexPresenter;
             _inventoryPresenter = inventoryPresenter;
 
-            Debug.Log("ForgePresenter 초기화");
             _service.EnhanceInfo.Subscribe(
                 this, static (_, self) =>
                 {
@@ -88,7 +87,7 @@ namespace ElementalBlacksmithStory.UI
             _view.OnRecipeTreeButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._weaponTreePresenter.Toggle();
+                    self._weaponCodexPresenter.Toggle();
                 }).AddTo(_disposables);
         }
         public void Start()
@@ -107,7 +106,9 @@ namespace ElementalBlacksmithStory.UI
         public void SetEnhanceInfo(EnhanceInfoPayload info, ulong accumulatedCost)
         {
             _view.SetEnhanceChanceText(info.Chance == -1 ? "??%" : ZString.Format("{0}%", info.Chance * 100));
-            _view.SetEnhanceCostText(ZString.Format("<size=60%><sprite name=\"CoinSack\"></size>{0} G <br><size=60%>누적 소요: {1} G</size>", info.Cost, accumulatedCost));
+            _view.SetEnhanceCostText(ZString.Format("<voffset=0.2em><size=40%><sprite name=\"CoinSack\"></size></voffset>{0} G<br><size=60%>누적 소요: {1} G</size>",
+                CurrencyFormatHelper.FormatKoreanUnit(info.Cost),
+                CurrencyFormatHelper.FormatKoreanUnit(accumulatedCost)));
         }
         public void Dispose()
         {

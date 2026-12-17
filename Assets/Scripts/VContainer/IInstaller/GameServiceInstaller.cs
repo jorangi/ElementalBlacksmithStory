@@ -21,6 +21,7 @@ namespace ElementalBlacksmithStory.Core
             builder.Register<RecipeUnlockService>(Lifetime.Singleton);
             builder.Register<WeaponRollbackService>(Lifetime.Singleton);
             builder.Register<WeaponTreePathService>(Lifetime.Singleton);
+            builder.Register<WeaponCodexGraphService>(Lifetime.Singleton);
             builder.Register<ShopService>(Lifetime.Singleton);
             builder.Register<TradingPostService>(Lifetime.Singleton);
             builder.Register<ItemTierService>(Lifetime.Singleton);

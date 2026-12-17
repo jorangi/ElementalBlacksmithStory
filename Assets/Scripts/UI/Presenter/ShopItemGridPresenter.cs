@@ -31,7 +31,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly ShopCartPresenter _shopCartPresenter;
         private readonly ShopService _shopService;
         private readonly TradingPostService _tradingPostService;
-        private readonly Dictionary<uint, ShopItemViewBase> _displayItems = new();
+        private readonly Dictionary<uint, ShopItemView> _displayItems = new();
         private readonly Dictionary<uint, IShopItem> _displayedShopItems = new();
         private readonly Dictionary<uint, IDisposable> _itemDisposables = new();
         private readonly CompositeDisposable _disposables = new();
@@ -302,7 +302,7 @@ namespace ElementalBlacksmithStory.UI
                 if (_strategy == null) return;
                 _itemBuffer.Clear();
                 await _strategy.GetDisplayItemAsync(_itemBuffer, _isSellMode, ct);
-
+                int createdCount = 0;
                 for (int i = 0; i < _itemBuffer.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -311,6 +311,11 @@ namespace ElementalBlacksmithStory.UI
                     if (_categoryFilter != null && !_categoryFilter(item)) continue;
 
                     await AddItem(item);
+                    createdCount++;
+                    if (createdCount % 4 == 0 && i + 1 < _itemBuffer.Count)
+                    {
+                        await UniTask.Yield(ct);
+                    }
                 }
                 if (_strategy is ITimedShopMode timedShopMode)
                 {
@@ -366,12 +371,12 @@ namespace ElementalBlacksmithStory.UI
             bool isBargain = _strategy?.IsBargainCard ?? false;
             ulong price = _strategy != null ? _strategy.GetPrice(item) : item.Value;
             uint bundleCount = _strategy != null ? _strategy.GetBundleCount(item) : 1;
-            ShopItemViewBase itemView = _view.CreateItem(item.Id, item.Name, price, icon, isUniqueItem, isBargain, bundleCount);
+            ShopItemView itemView = _view.CreateItem(item.Id, item.Name, price, icon, isUniqueItem, isBargain, bundleCount);
             if (itemView == null) return;
 
-            if (item is Weapon weapon && itemView is EquipmentShopItemView eqView)
+            if (item is Weapon weapon)
             {
-                await SetupWeaponRuneSlotsAsync(weapon, eqView);
+                await SetupWeaponRuneSlotsAsync(weapon, itemView);
             }
             bool canInteract = _strategy?.CanInteract(item) ?? true;
             itemView.SetInteractable(canInteract);
@@ -457,9 +462,9 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        private async UniTask SetupWeaponRuneSlotsAsync(Weapon weapon, EquipmentShopItemView eqView, CancellationToken ct = default)
+        private async UniTask SetupWeaponRuneSlotsAsync(Weapon weapon, ShopItemView itemView, CancellationToken ct = default)
         {
-            if (weapon == null || eqView == null) return;
+            if (weapon == null || itemView == null) return;
 
             int slotCount = weapon.RuneSlot;
             Sprite r0 = null;
@@ -479,7 +484,7 @@ namespace ElementalBlacksmithStory.UI
                 r2 = await _runeSpriteLoader.GetSprite(weapon.Runes[2].Id);
             }
 
-            eqView.SetRuneSlots(slotCount, r0, r1, r2);
+            itemView.SetRuneSlots(slotCount, r0, r1, r2);
         }
 
         public void ClearItems()

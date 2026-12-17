@@ -16,6 +16,8 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private TextMeshProUGUI _runeDesc;
         [SerializeField] private TextMeshProUGUI _runeEA;
         [SerializeField] private Button _favoriteButton;
+        [SerializeField] private GameObject _emptyStar;
+        [SerializeField] private GameObject _filledStar;
         [SerializeField] private Button _cardButton;
         private UIButtonSound _buttonSound;
 
@@ -121,13 +123,22 @@ namespace ElementalBlacksmithStory.UI
         /// <param name="isFavorite"></param>
         public void SetFavorite(bool isFavorite)
         {
-            _favoriteButton.image.color = isFavorite ? Color.yellow : Color.gray;
+            IsFavorite = isFavorite;
+            if (_emptyStar != null)
+            {
+                _emptyStar.SetActive(!isFavorite);
+            }
+            if (_filledStar != null)
+            {
+                _filledStar.SetActive(isFavorite);
+            }
         }
         public void OnPointerClick(PointerEventData eventData)
         {
             if (eventData.button == PointerEventData.InputButton.Left)
             {
-                _buttonSound?.PlaySound();
+                if (_buttonSound != null)
+                    _buttonSound.PlaySound();
                 _onLeftClickSubject.OnNext(Unit.Default);
             }
             else if (eventData.button == PointerEventData.InputButton.Right)

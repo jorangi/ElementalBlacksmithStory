@@ -1,4 +1,5 @@
 using Cysharp.Text;
+using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using R3;
 using TMPro;
@@ -18,7 +19,9 @@ namespace ElementalBlacksmithStory.UI
             Data = data;
             string name = $"{data.Group._customerGroupTitle} {data.Name}";
             ulong price = data.FirstOfferPrice;
-            _textField.SetText(ZString.Format(price == 0 ? "{0} | ???" : "{0} | {1:N0}G", name, price));
+            _textField.SetText(price == 0
+                ? ZString.Format("{0} | ???", name)
+                : ZString.Format("{0} | {1}", name, CurrencyFormatHelper.FormatGold(price)));
         }
         public Observable<Unit> OnButtonAsObservable()
         {

@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_CraftRecipe
   recipeName: "\uB3D9\uD1A0\uC758 \uAC80 \uC81C\uC791\uBC95"
   recipeMaterials:
+  - material: {fileID: 11400000, guid: b862574f05061794ea772f034af0a1bb, type: 2}
+    count: 1
   - material: {fileID: 11400000, guid: 1c23b5a652e345f7bcfc80d540b6670a, type: 2}
     count: 2
   - material: {fileID: 11400000, guid: 83b3d623bc54407ba3002d04ee028ae2, type: 2}

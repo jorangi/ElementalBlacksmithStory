@@ -1,6 +1,7 @@
 using System.Threading;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
+using ElementalBlacksmithStory.Core;
 using TMPro;
 using UnityEngine;
 
@@ -33,13 +34,13 @@ namespace ElementalBlacksmithStory.UI
                 double t = Mathf.Clamp01(elapsed / duration);
 
                 _currentMoney = (ulong)(startMoney + (endMoney - startMoney) * t);
-                _moneyText.SetText(ZString.Format("<sprite name=\"CoinSack\"> {0:N0} G", _currentMoney));
+                _moneyText.SetText(ZString.Format("<sprite name=\"CoinSack\"> {0}", CurrencyFormatHelper.FormatGold(_currentMoney)));
 
                 await UniTask.Yield(PlayerLoopTiming.Update, token);
             }
 
             _currentMoney = targetMoney;
-            _moneyText.SetText(ZString.Format("<sprite name=\"CoinSack\"> {0:N0} G", _currentMoney));
+            _moneyText.SetText(ZString.Format("<sprite name=\"CoinSack\"> {0}", CurrencyFormatHelper.FormatGold(_currentMoney)));
         }
 
         private void OnDestroy()
