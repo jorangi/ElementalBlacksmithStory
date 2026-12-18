@@ -1,6 +1,3 @@
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using R3;
 using UnityEngine;
@@ -11,12 +8,14 @@ namespace ElementalBlacksmithStory.UI
     public readonly struct CodexNodeRenderInfo
     {
         public readonly SO_WeaponData WeaponData;
+        public readonly Sprite IconSprite;
         public readonly bool IsUnlocked;
         public readonly bool IsSelected;
 
-        public CodexNodeRenderInfo(SO_WeaponData weaponData, bool isUnlocked, bool isSelected)
+        public CodexNodeRenderInfo(SO_WeaponData weaponData, Sprite iconSprite, bool isUnlocked, bool isSelected)
         {
             WeaponData = weaponData;
+            IconSprite = iconSprite;
             IsUnlocked = isUnlocked;
             IsSelected = isSelected;
         }
@@ -49,7 +48,6 @@ namespace ElementalBlacksmithStory.UI
         public Observable<uint> OnClicked => _onClicked;
 
         private readonly CompositeDisposable _disposables = new();
-        private CancellationTokenSource _spriteLoadCts;
 
         private void Awake()
         {
@@ -72,63 +70,25 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        public void SetData(in CodexNodeRenderInfo info, WeaponSpriteLoader spriteLoader)
+        public void SetData(in CodexNodeRenderInfo info)
         {
-            uint nextId = info.WeaponData != null ? info.WeaponData.Id : 0u;
-            bool isSameWeapon = WeaponId == nextId && iconImage != null && iconImage.sprite != null;
-            WeaponId = nextId;
+            WeaponId = info.WeaponData != null ? info.WeaponData.Id : 0u;
 
             if (unlockedFrame != null) unlockedFrame.SetActive(info.IsUnlocked);
             if (lockedFrame != null) lockedFrame.SetActive(!info.IsUnlocked);
             if (selectedFrame != null) selectedFrame.SetActive(info.IsSelected);
             if (lockedIconEffect != null) lockedIconEffect.enabled = !info.IsUnlocked;
 
-            bool showColor = info.IsUnlocked;
             if (iconImage != null)
             {
-                iconImage.color = showColor ? unlockedIconColor : lockedIconColor;
-                if (nextId == 0)
-                {
-                    iconImage.sprite = null;
-                    iconImage.enabled = false;
-                }
-            }
-
-            if (isSameWeapon || nextId == 0 || spriteLoader == null)
-            {
-                return;
-            }
-
-            CancelSpriteLoad();
-            _spriteLoadCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
-            LoadSpriteAsync(nextId, spriteLoader, showColor, _spriteLoadCts.Token).Forget();
-        }
-
-        private async UniTaskVoid LoadSpriteAsync(uint weaponId, WeaponSpriteLoader spriteLoader, bool showColor, CancellationToken ct)
-        {
-            if (iconImage == null || spriteLoader == null || weaponId == 0) return;
-
-            Sprite sprite = await spriteLoader.GetSprite(weaponId, ct);
-            if (ct.IsCancellationRequested || this == null || WeaponId != weaponId) return;
-
-            iconImage.sprite = sprite;
-            iconImage.enabled = sprite != null;
-            iconImage.color = showColor ? unlockedIconColor : lockedIconColor;
-        }
-
-        private void CancelSpriteLoad()
-        {
-            if (_spriteLoadCts != null)
-                _spriteLoadCts.Cancel();
-            {
-                _spriteLoadCts.Dispose();
-                _spriteLoadCts = null;
+                iconImage.sprite = info.IconSprite;
+                iconImage.enabled = info.IconSprite != null;
+                iconImage.color = info.IsUnlocked ? unlockedIconColor : lockedIconColor;
             }
         }
 
         private void OnDestroy()
         {
-            CancelSpriteLoad();
             _disposables.Dispose();
             _onClicked.Dispose();
         }

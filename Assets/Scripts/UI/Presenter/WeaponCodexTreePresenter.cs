@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using ElementalBlacksmithStory.Inventory;
 using R3;
+using UnityEngine;
 using VContainer;
 
 namespace ElementalBlacksmithStory.UI
@@ -65,6 +68,11 @@ namespace ElementalBlacksmithStory.UI
             _currentWeaponId = weaponId;
             if (_view == null || _graphService == null) return;
 
+            ShowWeaponAsync(weaponId, _view.destroyCancellationToken).Forget();
+        }
+
+        private async UniTaskVoid ShowWeaponAsync(uint weaponId, CancellationToken ct)
+        {
             WeaponLocalRelation relation = _graphService.GetLocalRelation(weaponId);
             if (relation.Self == null)
             {
@@ -72,30 +80,43 @@ namespace ElementalBlacksmithStory.UI
                 return;
             }
 
+            Sprite selfSprite = _spriteLoader != null
+                ? await _spriteLoader.GetSprite(relation.Self.Id, ct)
+                : null;
+            if (ct.IsCancellationRequested || _currentWeaponId != weaponId) return;
+
             bool selfUnlocked = IsWeaponOwned(weaponId) || IsWeaponUnlocked(weaponId);
-            CodexNodeRenderInfo selfInfo = new CodexNodeRenderInfo(relation.Self, selfUnlocked, isSelected: true);
+            CodexNodeRenderInfo selfInfo = new CodexNodeRenderInfo(relation.Self, selfSprite, selfUnlocked, isSelected: true);
 
             _parentBuffer.Clear();
             for (int i = 0; i < relation.Parents.Count; i++)
             {
                 SO_WeaponData parent = relation.Parents[i];
-                if (parent != null)
-                {
-                    _parentBuffer.Add(CreateNodeInfo(parent));
-                }
+                if (parent == null) continue;
+
+                Sprite parentSprite = _spriteLoader != null
+                    ? await _spriteLoader.GetSprite(parent.Id, ct)
+                    : null;
+                if (ct.IsCancellationRequested || _currentWeaponId != weaponId) return;
+
+                _parentBuffer.Add(CreateNodeInfo(parent, parentSprite));
             }
 
             _childBuffer.Clear();
             for (int i = 0; i < relation.Children.Count; i++)
             {
                 SO_WeaponData child = relation.Children[i];
-                if (child != null)
-                {
-                    _childBuffer.Add(CreateNodeInfo(child));
-                }
+                if (child == null) continue;
+
+                Sprite childSprite = _spriteLoader != null
+                    ? await _spriteLoader.GetSprite(child.Id, ct)
+                    : null;
+                if (ct.IsCancellationRequested || _currentWeaponId != weaponId) return;
+
+                _childBuffer.Add(CreateNodeInfo(child, childSprite));
             }
 
-            _view.Render(relation.LayoutType, selfInfo, _parentBuffer, _childBuffer, _spriteLoader);
+            _view.Render(relation.LayoutType, selfInfo, _parentBuffer, _childBuffer);
         }
 
         public void Refresh()
@@ -115,10 +136,10 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        private CodexNodeRenderInfo CreateNodeInfo(SO_WeaponData weapon)
+        private CodexNodeRenderInfo CreateNodeInfo(SO_WeaponData weapon, Sprite sprite)
         {
             bool unlocked = IsWeaponOwned(weapon.Id) || IsWeaponUnlocked(weapon.Id);
-            return new CodexNodeRenderInfo(weapon, unlocked, isSelected: false);
+            return new CodexNodeRenderInfo(weapon, sprite, unlocked, isSelected: false);
         }
 
         private bool IsWeaponOwned(uint weaponId)

@@ -8,6 +8,7 @@ namespace ElementalBlacksmithStory.Core
     public static class CurrencyFormatHelper
     {
         private const string COIN_ICON_PREFIX = "<size=60%><sprite name=\"CoinSack\"></size>";
+        public const string COMPACT_COIN_ICON_PREFIX = "<voffset=0.2em><size=40%><sprite name=\"CoinSack\"></size></voffset>";
 
         private readonly struct UnitEntry
         {

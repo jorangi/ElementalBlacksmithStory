@@ -21,6 +21,22 @@ namespace ElementalBlacksmithStory.Core
         public float Chance;
         public ulong Cost;
     }
+
+    /// <summary>
+    /// 무기 진화 실행 결과
+    /// </summary>
+    public enum EvolveResult
+    {
+        Success,
+        InvalidWeapon,
+        ConditionNotMet,
+        RouteNotSelected,
+        RecipeNotFound,
+        NotEnoughMoney,
+        LackOfMaterialsWeapons,
+        LackOfMaterialsPureMaterials
+    }
+
     public class EnhancementService : IDisposable, IStartable
     {
         private readonly PlayerData _playerData;
@@ -37,15 +53,22 @@ namespace ElementalBlacksmithStory.Core
         private readonly EquipmentInventory _equipmentInventory;
         private readonly RecipeKeyHelper _recipeKeyHelper;
         private readonly RecipeUnlockService _recipeUnlockService;
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         private readonly WeaponRollbackService _weaponRollbackService;
+        [Obsolete("목표 핀 경로 탐색이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         private readonly WeaponTreePathService _pathService;
+        private readonly SO_EnhanceSettings _enhanceSettings;
+        [Obsolete("목표 핀 기능이 폐기되어 더 이상 사용하지 않습니다.")]
         List<uint> cachedPinnedWeaponEnhancePath = null;
+        [Obsolete("목표 핀 기능이 폐기되어 더 이상 사용하지 않습니다.")]
         uint pinnedRecipeId;
         private CompositeDisposable _disposables = new();
         private Weapon _currentWeapon;
+        [Obsolete("신규 시스템에서는 Weapon.GetSelectedEvolutionRecipe()를 사용합니다.")]
         private SO_CraftRecipe _currentRecipe;
         private readonly Dictionary<BaseMaterialData, uint> _selectedMaterials = new();
         private bool _fixedRecipe;
+        [Obsolete("목표 핀 고정 기능이 폐기되어 더 이상 사용하지 않습니다.")]
         public bool FixedRecipe
         {
             get => _fixedRecipe;
@@ -54,16 +77,11 @@ namespace ElementalBlacksmithStory.Core
                 if (_fixedRecipe != value)
                 {
                     _fixedRecipe = value;
-                    Debug.Log($"[EnhancementService] 레시피 고정 상태 변경됨: {_fixedRecipe} (현재 목표 ID: {pinnedRecipeId})");
-                    if (_fixedRecipe && pinnedRecipeId != 0)
-                    {
-                        cachedPinnedWeaponEnhancePath = null;
-                        UpdateNextRecipe();
-                    }
                 }
             }
         }
         private bool _isHardMode = true;
+        [Obsolete("강화 실패 시 강등 모드가 폐기되었습니다(항상 -1 하락).")]
         public bool IsHardMode
         {
             get => _isHardMode;
@@ -85,7 +103,8 @@ namespace ElementalBlacksmithStory.Core
                                     WeaponRollbackService weaponRollbackService,
                                     WeaponTreePathService pathService,
                                     ISubscriber<ChangeRecipeFlagEvent> changeRecipeFlagSubscriber,
-                                    ISubscriber<SubmitMaterialEvent> submitMaterialSubscriber
+                                    ISubscriber<SubmitMaterialEvent> submitMaterialSubscriber,
+                                    SO_EnhanceSettings enhanceSettings = null
                                     )
         {
             _playerData = playerData;
@@ -95,38 +114,18 @@ namespace ElementalBlacksmithStory.Core
             _equipmentInventory = equipmentInventory;
             _recipeKeyHelper = recipeKeyHelper;
             _recipeUnlockService = recipeUnlockService;
+#pragma warning disable CS0618
             _weaponRollbackService = weaponRollbackService;
             _pathService = pathService;
+#pragma warning restore CS0618
+            _enhanceSettings = enhanceSettings;
             _weaponChangePublisher = weaponChangePublisher;
             _soundPublisher = soundPublisher;
             _changedSelectedMaterialPublisher = changedSelectedMaterialPublisher;
             _acquireItemPublisher = acquireItemPublisher;
-            submitMaterialSubscriber.Subscribe(e =>
-            {
-                BaseMaterialData mat = RecipeKeyHelper.IsWeaponId(e.MaterialId)
-                    ? weaponDatabase.Get(e.MaterialId)
-                    : materialDatabase.Get(e.MaterialId);
 
-                if (mat == null) return;
-
-                if (e.Amount == 0)
-                {
-                    _selectedMaterials.Remove(mat);
-                }
-                else
-                {
-                    _selectedMaterials[mat] = e.Amount;
-                }
-                // 유저가 재료를 수동 선택/조정할 때는 기존 선택을 덮어쓰거나 지우지 않음
-                UpdateNextRecipe(autoFillMaterials: false);
-            }).AddTo(_disposables);
-
-            changeRecipeFlagSubscriber.Subscribe(e =>
-            {
-                pinnedRecipeId = e._recipeId;
-                cachedPinnedWeaponEnhancePath = null;
-                UpdateNextRecipe(autoFillMaterials: true);
-            }).AddTo(_disposables);
+            // [Deprecated] 수동 재료 투입 및 목표 핀 지정은 자동 재료 투입/분기 선택 기획으로 대체되어 비활성화 유지
+            // submitMaterialSubscriber / changeRecipeFlagSubscriber는 DI 시그니처 호환을 위해 유지합니다.
         }
 
         public void Start()
@@ -139,13 +138,219 @@ namespace ElementalBlacksmithStory.Core
 
             _weaponChangePublisher.Publish(new ChangeWeaponEvent(_currentWeapon, 10001, 0));
             cachedWeaponId = 10001;
-            UpdateNextRecipe(autoFillMaterials: true, force: true);
+            RefreshEnhanceState(_currentWeapon);
         }
+
         /// <summary>
-        /// 다음 레시피 업데이트
+        /// 현재 무기의 +N 강화 비용, 성공 확률, 자동 투입 재료를 갱신하고 UI에 브로드캐스트합니다.
         /// </summary>
-        /// <param name="autoFillMaterials">핀 레시피의 재료를 자동으로 채울지 여부 (유저가 수동 투입할 때는 false)</param>
-        /// <param name="force">강제성</param>
+        public void RefreshEnhanceState(Weapon weapon)
+        {
+            _currentWeapon = weapon;
+            _selectedMaterials.Clear();
+
+            if (weapon == null || weapon.Data == null)
+            {
+                enhanceInfo.OnNext(new EnhanceInfoPayload { Chance = 0f, Cost = 0UL });
+                _changedSelectedMaterialPublisher.Publish(new ChangeSelectedMaterialsEvent(true));
+                return;
+            }
+
+            // 기존 핀 자동 재료 선택 메커니즘을 재사용해 현재 무기의 강화 재료를 자동 투입 표시
+            var enhanceMats = weapon.Data.enhanceMaterials;
+            if (enhanceMats != null)
+            {
+                for (int i = 0; i < enhanceMats.Count; i++)
+                {
+                    var rm = enhanceMats[i];
+                    if (rm.material == null || rm.count == 0 || RecipeKeyHelper.IsWeaponId(rm.material.Id)) continue;
+                    _selectedMaterials[rm.material] = rm.count;
+                }
+            }
+
+            _changedSelectedMaterialPublisher.Publish(new ChangeSelectedMaterialsEvent(true, _selectedMaterials));
+
+            float chance = weapon.CanEnhance ? GetCurrentEnhanceChance(weapon) : 0f;
+            ulong cost = weapon.CanEnhance ? GetCurrentEnhanceCost(weapon) : 0UL;
+            enhanceInfo.OnNext(new EnhanceInfoPayload { Chance = chance, Cost = cost });
+        }
+
+        /// <summary>
+        /// 현재 무기의 다음 +N 강화 성공 확률 조회 (0.0 ~ 1.0)
+        /// </summary>
+        public float GetCurrentEnhanceChance(Weapon weapon)
+        {
+            if (weapon == null || !weapon.CanEnhance) return 0f;
+            return _enhanceSettings != null
+                ? _enhanceSettings.GetSuccessChance(weapon.EnhanceLevel)
+                : SO_EnhanceSettings.DefaultFallbackSuccessChance;
+        }
+
+        /// <summary>
+        /// 현재 무기의 다음 +N 강화 골드 비용 조회
+        /// </summary>
+        public ulong GetCurrentEnhanceCost(Weapon weapon)
+        {
+            if (weapon == null || !weapon.CanEnhance) return 0UL;
+            return _enhanceSettings != null
+                ? _enhanceSettings.CalculateEnhanceCost(weapon.EnhanceCost, weapon.EnhanceLevel)
+                : weapon.EnhanceCost;
+        }
+
+        /// <summary>
+        /// 현재 무기의 +N 보너스가 반영된 판매가 조회
+        /// </summary>
+        public ulong GetEnhancedSellPrice(Weapon weapon)
+        {
+            if (weapon == null) return 0UL;
+            ulong basePrice = weapon.Price;
+            return _enhanceSettings != null
+                ? _enhanceSettings.CalculateEnhancedSellPrice(basePrice, weapon.EnhanceLevel)
+                : basePrice;
+        }
+
+        /// <summary>
+        /// 현재 무기의 +N 강화에 필요한 재료를 보유 중인지 확인
+        /// </summary>
+        public bool HasEnhanceMaterials(Weapon weapon)
+        {
+            if (weapon == null || weapon.Data == null) return false;
+            return HasRequiredMaterials(weapon.Data.enhanceMaterials, weapon, out _);
+        }
+
+        /// <summary>
+        /// +N 강화 시도
+        /// </summary>
+        public EnhanceResult TryEnhance(Weapon weapon)
+        {
+            if (weapon == null || weapon.Data == null)
+            {
+                return EnhanceResult.NOMOREENHANCEMENT;
+            }
+
+            _currentWeapon = weapon;
+
+            if (!weapon.CanEnhance)
+            {
+                Debug.LogWarning("[EnhancementService] 이미 최대 강화 수치(+99)에 도달했습니다.");
+                return EnhanceResult.NOMOREENHANCEMENT;
+            }
+
+            if (!HasRequiredMaterials(weapon.Data.enhanceMaterials, weapon, out EnhanceResult lackResult))
+            {
+                return lackResult;
+            }
+
+            ulong cost = GetCurrentEnhanceCost(weapon);
+            if (cost > 0UL && !_playerData.TrySpend(cost))
+            {
+                Debug.LogWarning($"[EnhancementService] 강화 비용이 부족합니다. 요구비용: {cost}, 현재보유금액: {_playerData.Money.CurrentValue}");
+                return EnhanceResult.NEEDSMOREMONEY;
+            }
+
+            ConsumeRequiredMaterials(weapon.Data.enhanceMaterials, weapon);
+            weapon.AddTotalCost(cost);
+            totalCost += cost;
+
+            float chance = GetCurrentEnhanceChance(weapon);
+            bool success = UnityEngine.Random.value <= chance;
+
+            if (success)
+            {
+                int step = _enhanceSettings != null ? _enhanceSettings.DefaultSuccessStep : SO_EnhanceSettings.DefaultEnhanceSuccessStep;
+                weapon.ApplyEnhanceSuccess(step);
+                _soundPublisher.Publish(new PlaySoundEvent(40104));
+                Debug.Log($"[EnhancementService] +N 강화 성공 -> {weapon.DisplayName} (확률: {chance * 100f:0.#}%)");
+            }
+            else
+            {
+                int drop = _enhanceSettings != null ? _enhanceSettings.DefaultFailureDrop : SO_EnhanceSettings.DefaultEnhanceFailureDrop;
+                weapon.ApplyEnhanceFailure(drop);
+                _soundPublisher.Publish(new PlaySoundEvent(40101));
+                Debug.Log($"[EnhancementService] +N 강화 실패 -> {weapon.DisplayName} (확률: {chance * 100f:0.#}%)");
+            }
+
+            cachedWeaponId = weapon.WeaponId;
+            _weaponChangePublisher.Publish(new ChangeWeaponEvent(weapon: weapon, nextWeaponId: weapon.WeaponId, totalCost: totalCost));
+            RefreshEnhanceState(weapon);
+
+            return success ? EnhanceResult.SUCESS : EnhanceResult.FAIL;
+        }
+
+        /// <summary>
+        /// 고정된 2개 진화 후보 중 1택을 확정합니다 (재료·골드 미소모, 되돌리기 불가).
+        /// </summary>
+        public bool TrySelectEvolution(Weapon weapon, uint recipeId)
+        {
+            if (weapon == null) return false;
+            return weapon.TrySelectEvolutionRecipe(recipeId);
+        }
+
+        /// <summary>
+        /// 확정 진화 실행 (재료와 골드 충족 시 100% 성공, +N 수치는 +0으로 초기화, 강등 없음)
+        /// </summary>
+        public EvolveResult TryEvolve(Weapon weapon)
+        {
+            if (weapon == null || weapon.Data == null)
+            {
+                return EvolveResult.InvalidWeapon;
+            }
+
+            _currentWeapon = weapon;
+
+            if (!weapon.IsEvolutionConditionMet)
+            {
+                Debug.LogWarning($"[EnhancementService] 진화 강화 기준 미달입니다. ({weapon.EnhanceLevel}/{weapon.RequiredEnhanceLevel})");
+                return EvolveResult.ConditionNotMet;
+            }
+
+            if (!weapon.HasSelectedEvolution)
+            {
+                Debug.LogWarning("[EnhancementService] 진화 루트가 아직 선택되지 않았습니다.");
+                return EvolveResult.RouteNotSelected;
+            }
+
+            SO_CraftRecipe recipe = weapon.GetSelectedEvolutionRecipe();
+            if (recipe == null || recipe.recipeOutcome.resultWeapon == null)
+            {
+                Debug.LogWarning("[EnhancementService] 선택된 진화 레시피 데이터를 찾을 수 없습니다.");
+                return EvolveResult.RecipeNotFound;
+            }
+
+            if (!HasRequiredMaterials(recipe.recipeMaterials, weapon, out EnhanceResult lackResult))
+            {
+                return lackResult == EnhanceResult.LACKOFMATERIALS_WEAPONS
+                    ? EvolveResult.LackOfMaterialsWeapons
+                    : EvolveResult.LackOfMaterialsPureMaterials;
+            }
+
+            ulong cost = weapon.Cost;
+            if (cost > 0UL && !_playerData.TrySpend(cost))
+            {
+                Debug.LogWarning($"[EnhancementService] 진화 비용이 부족합니다. 요구비용: {cost}, 현재보유금액: {_playerData.Money.CurrentValue}");
+                return EvolveResult.NotEnoughMoney;
+            }
+
+            ConsumeRequiredMaterials(recipe.recipeMaterials, weapon);
+            weapon.AddTotalCost(cost);
+            totalCost += cost;
+
+            SO_WeaponData nextWeaponData = _weaponDatabase.Get(recipe.recipeOutcome.resultWeapon.Id) ?? recipe.recipeOutcome.resultWeapon;
+            weapon.ApplyEvolution(nextWeaponData);
+
+            _recipeUnlockService.Unlock(recipe.Id);
+            _soundPublisher.Publish(new PlaySoundEvent(40104));
+
+            cachedWeaponId = nextWeaponData.Id;
+            Debug.Log($"[EnhancementService] 진화 완료 (100%) -> {nextWeaponData.weaponName} (+0 초기화)");
+
+            _weaponChangePublisher.Publish(new ChangeWeaponEvent(weapon: weapon, nextWeaponId: nextWeaponData.Id, totalCost: totalCost));
+            RefreshEnhanceState(weapon);
+
+            return EvolveResult.Success;
+        }
+
+        [Obsolete("기존 핀/수동 재료 기반 레시피 갱신은 폐기되었습니다. RefreshEnhanceState를 사용하세요.")]
         private void UpdateNextRecipe(bool autoFillMaterials = true, bool force = false)
         {
             if (_currentWeapon == null) return;
@@ -289,12 +494,19 @@ namespace ElementalBlacksmithStory.Core
         private ulong totalCost;
         private uint cachedWeaponId = 0;
         /// <summary>
-        /// 강제 시도
+        /// [Deprecated] 수동 재료 투입 기반 강화 시그니처. 신규 +N 강화(TryEnhance(Weapon))로 위임합니다.
         /// </summary>
-        /// <param name="weapon"></param>
-        /// <param name="materials"></param>
-        /// <returns></returns>
-        public EnhanceResult TryEnhance(Weapon weapon, IReadOnlyDictionary<BaseMaterialData, uint> materials = null)
+        [Obsolete("수동 재료 투입 강화는 폐기되었습니다. TryEnhance(Weapon) 또는 TryEvolve(Weapon)을 사용하세요.")]
+        public EnhanceResult TryEnhance(Weapon weapon, IReadOnlyDictionary<BaseMaterialData, uint> materials)
+        {
+            return TryEnhance(weapon);
+        }
+
+        /// <summary>
+        /// [Deprecated] 구버전 레시피 기반 강화/롤백 로직 (참고 및 롤백 정리 전까지 보관)
+        /// </summary>
+        [Obsolete("레시피 기반 확률 강화 및 강등은 폐기되었습니다. TryEnhance(Weapon)과 TryEvolve(Weapon)을 사용하세요.")]
+        public EnhanceResult TryEnhanceLegacy(Weapon weapon, IReadOnlyDictionary<BaseMaterialData, uint> materials = null)
         {
             _currentWeapon = weapon;
             materials ??= _selectedMaterials;
@@ -486,16 +698,16 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
-        /// 레시피 요구 재료 보유 여부를 검사합니다 (현재 모루 위 무기는 1개 자동 충족).
+        /// 요구 재료 목록 보유 여부를 검사합니다 (현재 모루 위 무기는 1개 자동 충족).
         /// </summary>
-        private bool HasRequiredRecipeMaterials(SO_CraftRecipe recipe, Weapon currentWeapon, out EnhanceResult failReason)
+        private bool HasRequiredMaterials(IReadOnlyList<RecipeMaterial> requiredMaterials, Weapon currentWeapon, out EnhanceResult failReason)
         {
             failReason = EnhanceResult.SUCESS;
-            if (recipe == null || recipe.recipeMaterials == null) return true;
+            if (requiredMaterials == null || requiredMaterials.Count == 0) return true;
 
-            for (int i = 0; i < recipe.recipeMaterials.Count; i++)
+            for (int i = 0; i < requiredMaterials.Count; i++)
             {
-                var rm = recipe.recipeMaterials[i];
+                var rm = requiredMaterials[i];
                 if (rm.material == null || rm.count == 0) continue;
 
                 uint id = rm.material.Id;
@@ -529,15 +741,15 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
-        /// 레시피 요구 재료를 인벤토리에서 차감합니다 (현재 모루 위 무기는 1개 제외).
+        /// 요구 재료 목록을 인벤토리에서 차감합니다 (현재 모루 위 무기는 1개 제외).
         /// </summary>
-        private void ConsumeRecipeMaterials(SO_CraftRecipe recipe, Weapon currentWeapon)
+        private void ConsumeRequiredMaterials(IReadOnlyList<RecipeMaterial> requiredMaterials, Weapon currentWeapon)
         {
-            if (recipe == null || recipe.recipeMaterials == null) return;
+            if (requiredMaterials == null || requiredMaterials.Count == 0) return;
 
-            for (int i = 0; i < recipe.recipeMaterials.Count; i++)
+            for (int i = 0; i < requiredMaterials.Count; i++)
             {
-                var rm = recipe.recipeMaterials[i];
+                var rm = requiredMaterials[i];
                 if (rm.material == null || rm.count == 0) continue;
 
                 uint id = rm.material.Id;
@@ -554,6 +766,28 @@ namespace ElementalBlacksmithStory.Core
                     _materialInventory.Get(matData, rm.count);
                 }
             }
+        }
+
+        /// <summary>
+        /// 레시피 요구 재료 보유 여부를 검사합니다 (현재 모루 위 무기는 1개 자동 충족).
+        /// </summary>
+        private bool HasRequiredRecipeMaterials(SO_CraftRecipe recipe, Weapon currentWeapon, out EnhanceResult failReason)
+        {
+            if (recipe == null)
+            {
+                failReason = EnhanceResult.SUCESS;
+                return true;
+            }
+            return HasRequiredMaterials(recipe.recipeMaterials, currentWeapon, out failReason);
+        }
+
+        /// <summary>
+        /// 레시피 요구 재료를 인벤토리에서 차감합니다 (현재 모루 위 무기는 1개 제외).
+        /// </summary>
+        private void ConsumeRecipeMaterials(SO_CraftRecipe recipe, Weapon currentWeapon)
+        {
+            if (recipe == null) return;
+            ConsumeRequiredMaterials(recipe.recipeMaterials, currentWeapon);
         }
 
         /// <summary>
@@ -646,19 +880,17 @@ namespace ElementalBlacksmithStory.Core
         public void Sell()
         {
             if (_currentWeapon == null) return;
-            ulong price = _playerData.TryConsumeLatestPrice(_currentWeapon.WeaponId, out ulong latestPrice)
+            ulong baseSellPrice = _playerData.TryConsumeLatestPrice(_currentWeapon.WeaponId, out ulong latestPrice)
                 ? latestPrice
                 : _currentWeapon.Price;
+            ulong price = _enhanceSettings != null
+                ? _enhanceSettings.CalculateEnhancedSellPrice(baseSellPrice, _currentWeapon.EnhanceLevel)
+                : baseSellPrice;
             if (price == 0) return;
 
             _playerData.AddMoney(price);
             totalCost = 0;
 
-            if (!_fixedRecipe)
-            {
-                pinnedRecipeId = 0;
-            }
-            cachedPinnedWeaponEnhancePath = null;
             _selectedMaterials.Clear();
 
             _playerData.EquipmentInventory.Remove(_currentWeapon);
@@ -671,9 +903,7 @@ namespace ElementalBlacksmithStory.Core
                 sender: "EnhancementService",
                 reason: "Sell_Refund"));
 
-            Debug.Log($"[EnhancementService] 판매됨 -> 레시피 고정: {_fixedRecipe}, 목표 무기: {pinnedRecipeId}");
-            UpdateNextRecipe(autoFillMaterials: true);
-
+            RefreshEnhanceState(_currentWeapon);
             _weaponChangePublisher.Publish(new ChangeWeaponEvent(_currentWeapon, 10001, 0));
         }
 

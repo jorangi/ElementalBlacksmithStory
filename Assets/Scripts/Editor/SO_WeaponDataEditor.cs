@@ -15,6 +15,10 @@ namespace ElementalBlacksmithStory.Editor
         private SerializedProperty _weaponNameProp;
         private SerializedProperty _baseStatsProp;
         private SerializedProperty _costProp;
+        private SerializedProperty _baseRuneSlotCountProp;
+        private SerializedProperty _requiredEnhanceLevelProp;
+        private SerializedProperty _enhanceCostProp;
+        private SerializedProperty _enhanceMaterialsProp;
         private SerializedProperty _recipesProp;
         private SerializedProperty _hideOutlineProp;
         private SerializedProperty _elementTypesProp;
@@ -31,6 +35,10 @@ namespace ElementalBlacksmithStory.Editor
             _weaponNameProp = serializedObject.FindProperty("weaponName");
             _baseStatsProp = serializedObject.FindProperty("baseStats");
             _costProp = serializedObject.FindProperty("cost");
+            _baseRuneSlotCountProp = serializedObject.FindProperty("baseRuneSlotCount");
+            _requiredEnhanceLevelProp = serializedObject.FindProperty("requiredEnhanceLevel");
+            _enhanceCostProp = serializedObject.FindProperty("enhanceCost");
+            _enhanceMaterialsProp = serializedObject.FindProperty("enhanceMaterials");
             _recipesProp = serializedObject.FindProperty("recipes");
             _hideOutlineProp = serializedObject.FindProperty("hideOutline");
             _elementTypesProp = serializedObject.FindProperty("elementTypes");
@@ -49,7 +57,7 @@ namespace ElementalBlacksmithStory.Editor
             {
                 drawHeaderCallback = rect =>
                 {
-                    EditorGUI.LabelField(rect, $"파생 강화 레시피 목록 ({_recipesProp.arraySize}개)", EditorStyles.boldLabel);
+                    EditorGUI.LabelField(rect, $"파생 진화 레시피 목록 ({_recipesProp.arraySize}개)", EditorStyles.boldLabel);
                 },
                 elementHeightCallback = index =>
                 {
@@ -80,17 +88,14 @@ namespace ElementalBlacksmithStory.Editor
                     {
                         Rect infoRect = new Rect(rect.x + 10, rect.y + rowHeight + 4, rect.width - 10, rowHeight);
                         string resultInfo = recipe.recipeOutcome.resultWeapon != null
-                            ? $"{recipe.recipeOutcome.resultWeapon.weaponName ?? recipe.recipeOutcome.resultWeapon.name} (확률: {recipe.recipeOutcome.chance * 100:0}%)"
+                            ? $"{recipe.recipeOutcome.resultWeapon.weaponName ?? recipe.recipeOutcome.resultWeapon.name}"
                             : "결과물 미지정";
-                        string failInfo = recipe.recipeOutcome.defaultFailWeapon != null
-                            ? $" / 실패시: {recipe.recipeOutcome.defaultFailWeapon.name}"
-                            : "";
 
                         var subStyle = new GUIStyle(EditorStyles.miniLabel)
                         {
                             normal = { textColor = new Color(0.35f, 0.85f, 0.4f) }
                         };
-                        EditorGUI.LabelField(infoRect, $"└ 결과: {resultInfo}{failInfo}", subStyle);
+                        EditorGUI.LabelField(infoRect, $"└ 진화 결과: {resultInfo} (100% 확정)", subStyle);
                     }
                 }
             };
@@ -116,7 +121,7 @@ namespace ElementalBlacksmithStory.Editor
 
                 if (weapon != null)
                 {
-                    EditorGUILayout.LabelField($"기본 제작비: {weapon.cost:N0} Gold | 기본 판매가: {weapon.basePrice:N0} Gold | ATK: {weapon.GetBaseStat(StatType.ATK)} | ATS: {weapon.GetBaseStat(StatType.ATS)}", EditorStyles.miniLabel);
+                    EditorGUILayout.LabelField($"진화비: {weapon.cost:N0} G | 강화비: {weapon.enhanceCost:N0} G | 진화 기준: +{weapon.requiredEnhanceLevel} | 기본 슬롯: {weapon.baseRuneSlotCount} | 기본가: {weapon.basePrice:N0} G", EditorStyles.miniLabel);
                 }
             }
 
@@ -128,10 +133,22 @@ namespace ElementalBlacksmithStory.Editor
             {
                 EditorGUILayout.PropertyField(_weaponNameProp, new GUIContent("무기 이름"));
                 EditorGUILayout.PropertyField(_baseStatsProp, new GUIContent("기본 스탯 (BaseStats)"), true);
-                EditorGUILayout.PropertyField(_costProp, new GUIContent("제작비 (Cost)"));
+                EditorGUILayout.PropertyField(_costProp, new GUIContent("진화/제작비 (Cost)"));
+                EditorGUILayout.PropertyField(_baseRuneSlotCountProp, new GUIContent("기본 룬 슬롯 수 (0~3)"));
                 EditorGUILayout.PropertyField(_hideOutlineProp, new GUIContent("외곽선 숨김"));
                 EditorGUILayout.PropertyField(_elementTypesProp, new GUIContent("속성"), true);
                 EditorGUILayout.PropertyField(_traitsProp, new GUIContent("특성"), true);
+            }
+
+            EditorGUILayout.Space(8);
+
+            // 1-2. +N 강화 / 진화 설정
+            EditorGUILayout.LabelField("+N 강화 / 진화 설정", EditorStyles.boldLabel);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.PropertyField(_requiredEnhanceLevelProp, new GUIContent("진화 필요 강화 수치 (+N)"));
+                EditorGUILayout.PropertyField(_enhanceCostProp, new GUIContent("1회 강화 비용 (EnhanceCost)"));
+                EditorGUILayout.PropertyField(_enhanceMaterialsProp, new GUIContent("1회 강화 재료 (자동 투입)"), true);
             }
 
             EditorGUILayout.Space(8);

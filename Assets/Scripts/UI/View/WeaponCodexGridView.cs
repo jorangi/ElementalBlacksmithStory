@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Cysharp.Text;
-using ElementalBlacksmithStory.Core;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -85,8 +84,7 @@ namespace ElementalBlacksmithStory.UI
         public void Render(
             IReadOnlyList<CodexGridSlotEntry> entries,
             int unlockedCount,
-            int totalCount,
-            WeaponSpriteLoader spriteLoader)
+            int totalCount)
         {
             EnsurePool();
 
@@ -123,7 +121,7 @@ namespace ElementalBlacksmithStory.UI
                 WeaponCodexGridSlotView slot = _activeSlots[i];
                 if (slot != null)
                 {
-                    slot.SetData(entries[i], spriteLoader);
+                    slot.SetData(entries[i]);
                 }
             }
         }

@@ -53,6 +53,15 @@ namespace ElementalBlacksmithStory.UI
             {
                 await RefreshAllRunesAsync(_currentWeapon, cancellationToken);
 
+                _currentWeapon.EnhanceLevelProperty
+                    .Subscribe(this, static (level, self) =>
+                    {
+                        if (self._currentWeapon == null) return;
+                        self._anvilWeaponView.ChangeWeaponName(self._currentWeapon.DisplayName);
+                        self._anvilWeaponView.SetEnhanceStars(level, self._currentWeapon.RequiredEnhanceLevel);
+                    })
+                    .AddTo(_weaponDisposables);
+
                 _currentWeapon.OnRuneSlotChanged
                     .Subscribe(this, static (slotCount, self) =>
                     {
@@ -69,6 +78,7 @@ namespace ElementalBlacksmithStory.UI
             }
             else
             {
+                _anvilWeaponView.SetEnhanceStars(0, 0);
                 _anvilWeaponView.ChangeRuneStatus(0, null, null, null);
             }
 
@@ -93,7 +103,7 @@ namespace ElementalBlacksmithStory.UI
                 if (r2 != null) s2 = await _runeSpriteLoader.GetSprite(r2.ItemId, ct);
             }
 
-            _anvilWeaponView.ChangeRuneStatus(weapon.RuneSlot, s0, s1, s2);
+            _anvilWeaponView.ChangeRuneStatus(weapon.ActiveRuneSlotCount, s0, s1, s2);
         }
 
         private async UniTask UpdateRuneSlotAsync(int socketIndex, Rune rune, CancellationToken ct = default)
@@ -118,7 +128,7 @@ namespace ElementalBlacksmithStory.UI
                     return;
                 }
 
-                _anvilWeaponView.ChangeWeaponName(weaponData.weaponName);
+                _anvilWeaponView.ChangeWeaponName(e.Weapon.DisplayName);
                 Sprite sprite = await _weaponSpriteLoader.GetSprite(weaponData.Id, cancellationToken);
                 if (sprite == null)
                 {

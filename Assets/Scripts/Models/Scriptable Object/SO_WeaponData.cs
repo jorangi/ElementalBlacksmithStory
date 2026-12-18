@@ -15,7 +15,21 @@ namespace ElementalBlacksmithStory.Data
         [Header("무기 기본 정보")]
         public string weaponName;
         public List<BaseStat> baseStats = new();
+        [Tooltip("진화/제작에 필요한 기본 골드 비용")]
         public ulong cost;
+
+        [Header("룬 슬롯")]
+        [Range(0, 3)]
+        public int baseRuneSlotCount;
+
+        [Header("+N 강화 / 진화 설정")]
+        [Tooltip("진화 조건 충족에 필요한 +N 강화 수치 (진화 불가 무기는 0)")]
+        [Range(0, 99)]
+        public int requiredEnhanceLevel;
+        [Tooltip("1회 +N 강화에 필요한 기본 골드 비용 (항상 진화 비용보다 낮게 설정)")]
+        public ulong enhanceCost;
+        [Tooltip("1회 +N 강화 시 자동 투입되는 재료 목록")]
+        public List<RecipeMaterial> enhanceMaterials = new();
 
         public float GetBaseStat(StatType statType)
         {

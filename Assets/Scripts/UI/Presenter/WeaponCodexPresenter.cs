@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using ElementalBlacksmithStory.Inventory;
 using R3;
+using UnityEngine;
 using VContainer;
 
 namespace ElementalBlacksmithStory.UI
@@ -149,10 +152,25 @@ namespace ElementalBlacksmithStory.UI
             bool isUnlocked = IsWeaponUnlocked(weaponId);
             int numbering = GetWeaponNumbering(weaponId);
 
-            _view.SetWeaponInfo(weaponId, numbering, weaponData.weaponName, isUnlocked, _spriteLoader);
             _view.ApplyElementTheme(weaponData.elementTypes);
-
             _treePresenter?.ShowWeapon(weaponId);
+
+            LoadAndSetWeaponInfoAsync(weaponId, numbering, weaponData.weaponName, isUnlocked, _view.destroyCancellationToken).Forget();
+        }
+
+        private async UniTaskVoid LoadAndSetWeaponInfoAsync(
+            uint weaponId,
+            int numbering,
+            string displayName,
+            bool isUnlocked,
+            CancellationToken ct)
+        {
+            Sprite sprite = _spriteLoader != null
+                ? await _spriteLoader.GetSprite(weaponId, ct)
+                : null;
+            if (ct.IsCancellationRequested || _currentWeaponId != weaponId || _view == null) return;
+
+            _view.SetWeaponInfo(numbering, displayName, isUnlocked, sprite);
         }
 
         public bool OnBack()

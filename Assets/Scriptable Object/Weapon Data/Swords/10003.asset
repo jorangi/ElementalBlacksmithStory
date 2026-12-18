@@ -21,9 +21,11 @@ MonoBehaviour:
   cost: 1200
   recipes:
   - {fileID: 11400000, guid: 1d135ec2c3e947d4b85580e66dbda53e, type: 2}
+  - {fileID: 11400000, guid: 47d5bfb48776402488d000774518d77d, type: 2}
+  - {fileID: 11400000, guid: 0952e918eeb0ec34f92450d5ab6ac68f, type: 2}
   hideOutline: 0
   elementTypes: 
-  statusEffects: []
+  traits: []
   margin: 1.25
   basePrice: 1300
   price: 0

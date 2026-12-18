@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cysharp.Text;
 using ElementalBlacksmithStory.Data;
 using ElementalBlacksmithStory.Data.DTO;
 using ElementalBlacksmithStory.Events;
@@ -43,14 +44,84 @@ namespace ElementalBlacksmithStory.Core
         public ulong Price => _basePrice;
         private readonly SO_WeaponData _baseWeaponData;
         public SO_WeaponData BaseWeaponData => _baseWeaponData;
+        public const int MaxEnhanceLevel = 99;
+        public const int MaxRuneSlotCount = 3;
+        public const int FirstBonusRuneSlotLevel = 50;
+        public const int SecondBonusRuneSlotLevel = 99;
+        public const int MaxEvolutionCandidateCount = 2;
+
         /// <summary>
-        /// 강화 히스토리 스택 (무기 ID, 해당 단계에서 추가된 기본 가격, 해당 단계 비용)
+        /// [Deprecated] 강화 히스토리 스택 (진화 강등 폐기로 미사용, 기존 롤백 코드 정리 전까지 유지)
         /// </summary>
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         private readonly Stack<EnhanceStep> _enhanceHistory = new();
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         public IReadOnlyCollection<EnhanceStep> EnhanceHistory => _enhanceHistory;
+
+        private readonly ReactiveProperty<int> _enhanceLevel = new(0);
+        /// <summary>
+        /// 현재 +N 강화
+        /// </summary>
+        public ReadOnlyReactiveProperty<int> EnhanceLevelProperty => _enhanceLevel;
+        public int EnhanceLevel => _enhanceLevel.Value;
+        /// <summary>
+        /// 진화 조건 충족에 필요한 +N 강화 수치
+        /// </summary>
+        public int RequiredEnhanceLevel => _weaponData != null ? _weaponData.requiredEnhanceLevel : 0;
+        /// <summary>
+        /// 1회 +N 강화 기본 골드 비용
+        /// </summary>
+        public ulong EnhanceCost => _weaponData != null ? _weaponData.enhanceCost : 0UL;
+        /// <summary>
+        /// 진화 조건(+N 달성) 충족 여부
+        /// </summary>
+        public bool IsEvolutionConditionMet => RequiredEnhanceLevel > 0 && _enhanceLevel.Value >= RequiredEnhanceLevel;
+
+        private readonly uint[] _evolutionCandidateRecipeIds = new uint[MaxEvolutionCandidateCount];
+        private int _evolutionCandidateCount;
+        private uint _selectedEvolutionRecipeId;
+        private readonly Subject<uint> _onEvolutionSelected = new();
+        private string _cachedDisplayName = string.Empty;
+        /// <summary>
+        /// 무기 데이터 설정 시점에 고정된 진화 후보 레시피 ID 배열
+        /// </summary>
+        public IReadOnlyList<uint> EvolutionCandidateRecipeIds => _evolutionCandidateRecipeIds;
+        /// <summary>
+        /// 고정된 진화 후보 개수 (0 ~ 2)
+        /// </summary>
+        public int EvolutionCandidateCount => _evolutionCandidateCount;
+        /// <summary>
+        /// 유저가 선택해 고정한 진화 레시피 ID
+        /// </summary>
+        public uint SelectedEvolutionRecipeId => _selectedEvolutionRecipeId;
+        /// <summary>
+        /// 진화 루트 선택 완료 여부
+        /// </summary>
+        public bool HasSelectedEvolution => _selectedEvolutionRecipeId != 0;
+        /// <summary>
+        /// +N 강화 가능 여부 (최대 99 미만)
+        /// </summary>
+        public bool CanEnhance => _enhanceLevel.Value < MaxEnhanceLevel;
+        /// <summary>
+        /// 진화 조건은 충족했으나 2택 루트 선택이 필요한 상태인지 여부
+        /// </summary>
+        public bool NeedsEvolutionChoice => !HasSelectedEvolution && _evolutionCandidateCount > 1 && IsEvolutionConditionMet;
+        /// <summary>
+        /// 진화 버튼 활성화 가능 여부 (루트 고정 완료 + 현재 강화 수치가 진화 기준 이상)
+        /// </summary>
+        public bool CanEvolve => HasSelectedEvolution && IsEvolutionConditionMet;
+        /// <summary>
+        /// 진화 레시피 ID
+        /// </summary>
+        public Observable<uint> OnEvolutionSelected => _onEvolutionSelected;
+        /// <summary>
+        /// 강화 수치가 반영된 무기 표시 이름 (+0은 생략, +1 이상은 "무기명 +N")
+        /// </summary>
+        public string DisplayName => _cachedDisplayName;
+
         public ReactiveProperty<ulong> _totalCost = new(0);
         public ReadOnlyReactiveProperty<ulong> TotalCost => _totalCost;
-        string IShopItem.Name => Data != null ? Data.weaponName : string.Empty;
+        string IShopItem.Name => _cachedDisplayName;
         public ulong Value => _basePrice;
 
         uint IShopItem.ItemId => Data != null ? WeaponId : 0;
@@ -131,7 +202,30 @@ namespace ElementalBlacksmithStory.Core
             _baseWeaponData = baseWeaponData;
             _cost = saveData.Cost;
             _basePrice = saveData.BasePrice;
-            _runeSlot = saveData.RuneSlot;
+            _enhanceLevel.Value = Mathf.Clamp(saveData.EnhanceLevel, 0, MaxEnhanceLevel);
+            _selectedEvolutionRecipeId = saveData.SelectedEvolutionRecipeId;
+            _evolutionCandidateCount = 0;
+            if (saveData.EvolutionCandidateRecipeIds != null)
+            {
+                int count = Mathf.Min(saveData.EvolutionCandidateRecipeIds.Length, MaxEvolutionCandidateCount);
+                for (int i = 0; i < count; i++)
+                {
+                    if (saveData.EvolutionCandidateRecipeIds[i] != 0)
+                    {
+                        _evolutionCandidateRecipeIds[_evolutionCandidateCount++] = saveData.EvolutionCandidateRecipeIds[i];
+                    }
+                }
+            }
+            if (_evolutionCandidateCount == 0 && _weaponData != null && _weaponData.recipes != null && _weaponData.recipes.Count > 0)
+            {
+                RollEvolutionCandidates();
+            }
+            if (saveData.TotalEnhanceCost > 0)
+            {
+                _totalCost.OnNext(saveData.TotalEnhanceCost);
+            }
+#pragma warning disable CS0618
+            _runeSlot = ActiveRuneSlotCount;
             if (saveData.EnhanceHistory != null)
             {
                 for (int i = 0; i < saveData.EnhanceHistory.Count; i++)
@@ -140,6 +234,8 @@ namespace ElementalBlacksmithStory.Core
                     PushEnhanceStep(new EnhanceStep(step.WeaponId, step.AddedBasePrice, step.Cost));
                 }
             }
+#pragma warning restore CS0618
+            RefreshDisplayName();
             InitStats();
         }
         public void OnPurchased(IInventoryContext context, uint amount)
@@ -164,14 +260,69 @@ namespace ElementalBlacksmithStory.Core
             if (context == null || context.EquipmentInventory == null) return;
             context.EquipmentInventory.RemoveByWeaponId(WeaponId, (int)amount);
         }
+        [Obsolete("룬 슬롯 수는 BaseRuneSlotCount와 EnhanceLevel(+50, +99)로 계산되는 ActiveRuneSlotCount를 사용하세요.")]
         private int _runeSlot = 2;
-        private readonly Rune[] _runes = new Rune[3];
+        private readonly Rune[] _runes = new Rune[MaxRuneSlotCount];
         private readonly Subject<int> _onRuneSlotChanged = new();
         private readonly Subject<(int socketIndex, Rune rune)> _onRuneChanged = new();
 
         /// <summary>
-        /// 현재 무기에 해금된 룬 소켓 슬롯 수
+        /// 무기 데이터의 기본 룬 슬롯 수 (0 ~ 3)
         /// </summary>
+        public int BaseRuneSlotCount => _weaponData != null ? Mathf.Clamp(_weaponData.baseRuneSlotCount, 0, MaxRuneSlotCount) : 0;
+
+        /// <summary>
+        /// 현재 강화 수치(+50, +99)로 추가 개방된 룬 슬롯 수 (0 ~ 2)
+        /// </summary>
+        public int BonusRuneSlotCount
+        {
+            get
+            {
+                int level = _enhanceLevel.Value;
+                int bonus = 0;
+                if (level >= FirstBonusRuneSlotLevel) bonus++;
+                if (level >= SecondBonusRuneSlotLevel) bonus++;
+                return bonus;
+            }
+        }
+
+        /// <summary>
+        /// 현재 활성화된 총 룬 소켓 슬롯 수 (최대 3)
+        /// </summary>
+        public int ActiveRuneSlotCount => Mathf.Clamp(BaseRuneSlotCount + BonusRuneSlotCount, 0, MaxRuneSlotCount);
+
+        /// <summary>
+        /// 해당 소켓 인덱스가 현재 잠금 상태인지 여부 (강화 하락 또는 저슬롯 진화로 비활성화된 슬롯)
+        /// </summary>
+        public bool IsRuneSlotLocked(int socketIndex)
+        {
+            return socketIndex >= 0 && socketIndex < MaxRuneSlotCount && socketIndex >= ActiveRuneSlotCount;
+        }
+
+        /// <summary>
+        /// 해당 소켓이 잠금 상태이면서 룬이 장착되어 있는지 여부
+        /// </summary>
+        public bool HasLockedRune(int socketIndex)
+        {
+            return IsRuneSlotLocked(socketIndex) && _runes[socketIndex] != null;
+        }
+
+        /// <summary>
+        /// 잠김 여부와 무관하게 무기에 룬이 1개 이상 장착되어 있는지 여부 (빠른 판매 확인용)
+        /// </summary>
+        public bool HasAnyRune()
+        {
+            for (int i = 0; i < _runes.Length; i++)
+            {
+                if (_runes[i] != null) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// [Deprecated] 현재 무기에 해금된 룬 소켓 슬롯 수 (ActiveRuneSlotCount로 이전 예정)
+        /// </summary>
+        [Obsolete("ActiveRuneSlotCount를 사용하세요. 기존 룬 시스템 이전 전까지 유지합니다.")]
         public int RuneSlot => _runeSlot;
 
         /// <summary>
@@ -200,16 +351,229 @@ namespace ElementalBlacksmithStory.Core
             _baseWeaponData = weaponData;
             _cost = weaponData != null ? weaponData.cost : 0;
             _basePrice = weaponData != null ? weaponData.basePrice : 0;
+            RollEvolutionCandidates();
+            RefreshDisplayName();
+#pragma warning disable CS0618
+            _runeSlot = ActiveRuneSlotCount;
+#pragma warning restore CS0618
             InitStats();
         }
         /// <summary>
-        /// SO 데이터 설정
+        /// SO 데이터 설정 (진화 후보 레시피 2개 무작위 고정 포함)
         /// </summary>
         /// <param name="weaponData">새로운 SO 데이터</param>
         public void SetData(SO_WeaponData weaponData)
         {
+            int prevActiveSlots = ActiveRuneSlotCount;
             _weaponData = weaponData;
             SyncBaseStats();
+            RollEvolutionCandidates();
+            RefreshDisplayName();
+            NotifyRuneSlotChangeIfNeeded(prevActiveSlots);
+        }
+
+        /// <summary>
+        /// 현재 무기 데이터의 가능한 진화 레시피 중 최대 2개를 무할당 저수지 샘플링으로 추첨·고정합니다.
+        /// 단일 경로(1개)인 경우 선택 절차 없이 자동으로 고정됩니다.
+        /// </summary>
+        private void RollEvolutionCandidates()
+        {
+            _evolutionCandidateCount = 0;
+            _selectedEvolutionRecipeId = 0;
+            for (int i = 0; i < MaxEvolutionCandidateCount; i++)
+            {
+                _evolutionCandidateRecipeIds[i] = 0;
+            }
+
+            if (_weaponData == null || _weaponData.recipes == null || _weaponData.recipes.Count == 0)
+            {
+                return;
+            }
+
+            var recipes = _weaponData.recipes;
+            int validCount = 0;
+            for (int i = 0; i < recipes.Count; i++)
+            {
+                var recipe = recipes[i];
+                if (recipe == null || recipe.recipeOutcome.resultWeapon == null) continue;
+
+                uint recipeId = recipe.Id;
+                bool isDuplicate = false;
+                int filled = validCount < MaxEvolutionCandidateCount ? validCount : MaxEvolutionCandidateCount;
+                for (int j = 0; j < filled; j++)
+                {
+                    if (_evolutionCandidateRecipeIds[j] == recipeId)
+                    {
+                        isDuplicate = true;
+                        break;
+                    }
+                }
+                if (isDuplicate) continue;
+
+                if (validCount < MaxEvolutionCandidateCount)
+                {
+                    _evolutionCandidateRecipeIds[validCount] = recipeId;
+                }
+                else
+                {
+                    int pickIndex = UnityEngine.Random.Range(0, validCount + 1);
+                    if (pickIndex < MaxEvolutionCandidateCount)
+                    {
+                        _evolutionCandidateRecipeIds[pickIndex] = recipeId;
+                    }
+                }
+                validCount++;
+            }
+
+            _evolutionCandidateCount = validCount < MaxEvolutionCandidateCount ? validCount : MaxEvolutionCandidateCount;
+            if (_evolutionCandidateCount == 1)
+            {
+                _selectedEvolutionRecipeId = _evolutionCandidateRecipeIds[0];
+            }
+        }
+
+        /// <summary>
+        /// 강화 수치를 반영한 무기 표시 이름 캐시 갱신 (+0은 생략)
+        /// </summary>
+        private void RefreshDisplayName()
+        {
+            if (_weaponData == null || string.IsNullOrEmpty(_weaponData.weaponName))
+            {
+                _cachedDisplayName = string.Empty;
+                return;
+            }
+
+            int level = _enhanceLevel.Value;
+            _cachedDisplayName = level > 0
+                ? ZString.Format("{0} +{1}", _weaponData.weaponName, level)
+                : _weaponData.weaponName;
+        }
+
+        private void NotifyRuneSlotChangeIfNeeded(int prevActiveSlots)
+        {
+            int nextActiveSlots = ActiveRuneSlotCount;
+#pragma warning disable CS0618
+            _runeSlot = nextActiveSlots;
+#pragma warning restore CS0618
+            if (nextActiveSlots != prevActiveSlots)
+            {
+                _onRuneSlotChanged.OnNext(nextActiveSlots);
+            }
+        }
+
+        /// <summary>
+        /// +N 강화 성공 적용 (기본 +1, 최대 +99)
+        /// </summary>
+        public bool ApplyEnhanceSuccess(int delta = 1)
+        {
+            if (delta <= 0 || _enhanceLevel.Value >= MaxEnhanceLevel) return false;
+            SetEnhanceLevel(_enhanceLevel.Value + delta);
+            return true;
+        }
+
+        /// <summary>
+        /// +N 강화 실패 적용 (기본 -1, 최소 +0 유지)
+        /// </summary>
+        public bool ApplyEnhanceFailure(int delta = 1)
+        {
+            if (delta <= 0 || _enhanceLevel.Value <= 0) return false;
+            SetEnhanceLevel(_enhanceLevel.Value - delta);
+            return true;
+        }
+
+        private void SetEnhanceLevel(int targetLevel)
+        {
+            int clamped = Mathf.Clamp(targetLevel, 0, MaxEnhanceLevel);
+            if (clamped == _enhanceLevel.Value) return;
+
+            int prevActiveSlots = ActiveRuneSlotCount;
+            _enhanceLevel.Value = clamped;
+            RefreshDisplayName();
+            NotifyRuneSlotChangeIfNeeded(prevActiveSlots);
+        }
+
+        /// <summary>
+        /// 고정된 진화 후보 중 하나를 선택해 영구 고정합니다.
+        /// </summary>
+        public bool TrySelectEvolutionRecipe(uint recipeId)
+        {
+            if (recipeId == 0 || HasSelectedEvolution || !IsEvolutionConditionMet) return false;
+
+            bool isValidCandidate = false;
+            for (int i = 0; i < _evolutionCandidateCount; i++)
+            {
+                if (_evolutionCandidateRecipeIds[i] == recipeId)
+                {
+                    isValidCandidate = true;
+                    break;
+                }
+            }
+            if (!isValidCandidate) return false;
+
+            _selectedEvolutionRecipeId = recipeId;
+            _onEvolutionSelected.OnNext(recipeId);
+            return true;
+        }
+
+        /// <summary>
+        /// 인덱스에 해당하는 진화 후보 레시피 조회 (0 ~ EvolutionCandidateCount - 1)
+        /// </summary>
+        public SO_CraftRecipe GetEvolutionCandidateRecipe(int candidateIndex)
+        {
+            if (candidateIndex < 0 || candidateIndex >= _evolutionCandidateCount) return null;
+            return FindRecipeById(_evolutionCandidateRecipeIds[candidateIndex]);
+        }
+
+        /// <summary>
+        /// 현재 선택 고정된 진화 레시피 조회 (미선택 시 null)
+        /// </summary>
+        public SO_CraftRecipe GetSelectedEvolutionRecipe()
+        {
+            if (_selectedEvolutionRecipeId == 0) return null;
+            return FindRecipeById(_selectedEvolutionRecipeId);
+        }
+
+        private SO_CraftRecipe FindRecipeById(uint recipeId)
+        {
+            if (recipeId == 0 || _weaponData == null || _weaponData.recipes == null) return null;
+            var recipes = _weaponData.recipes;
+            for (int i = 0; i < recipes.Count; i++)
+            {
+                var recipe = recipes[i];
+                if (recipe != null && recipe.Id == recipeId)
+                {
+                    return recipe;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 진화 실행: 다음 단계 무기 데이터로 교체하고 +N 강화 수치를 +0으로 초기화합니다.
+        /// 넘치는 룬 슬롯은 잠금 상태로 전환되며 장착된 룬은 유지됩니다.
+        /// </summary>
+        public void ApplyEvolution(SO_WeaponData nextWeaponData)
+        {
+            if (nextWeaponData == null) return;
+
+            int prevActiveSlots = ActiveRuneSlotCount;
+            _enhanceLevel.Value = 0;
+            _weaponData = nextWeaponData;
+            _cost = nextWeaponData.cost;
+            _basePrice = nextWeaponData.basePrice;
+            SyncBaseStats();
+            RollEvolutionCandidates();
+            RefreshDisplayName();
+            NotifyRuneSlotChangeIfNeeded(prevActiveSlots);
+        }
+
+        /// <summary>
+        /// 누적 소요 비용 추가
+        /// </summary>
+        public void AddTotalCost(ulong cost)
+        {
+            if (cost == 0) return;
+            _totalCost.OnNext(_totalCost.Value + cost);
         }
         /// <summary>
         /// 기본 가격 설정
@@ -227,17 +591,20 @@ namespace ElementalBlacksmithStory.Core
         {
             _cost = cost;
         }
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         public void PushEnhanceStep(EnhanceStep step)
         {
             _enhanceHistory.Push(step);
             _totalCost.OnNext(_totalCost.Value + step.Cost);
         }
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         public EnhanceStep PopEnhanceStep()
         {
             var step = _enhanceHistory.Pop();
             _totalCost.OnNext(_totalCost.Value >= step.Cost ? _totalCost.Value - step.Cost : 0);
             return step;
         }
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         public bool TryPeekEnhanceStep(out EnhanceStep result)
         {
             if (_enhanceHistory.Count > 0)
@@ -249,11 +616,12 @@ namespace ElementalBlacksmithStory.Core
             return false;
         }
         /// <summary>
-        /// 강화 히스토리 설정
+        /// [Deprecated] 강화 히스토리 설정
         /// </summary>
         /// <param name="weaponId">무기 ID</param>
         /// <param name="addedBasePrice">추가된 기본 가격</param>
         /// <param name="nextCost">다음 비용</param>
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         public void PushEnhanceStep(uint weaponId, ulong addedBasePrice, ulong nextCost)
         {
             PushEnhanceStep(new EnhanceStep(weaponId, addedBasePrice, nextCost));
@@ -285,16 +653,17 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
-        /// 소켓에 룬 장착
+        /// 활성 소켓에 룬 장착 (잠긴 슬롯에는 장착 불가)
         /// </summary>
         /// <param name="rune">장착할 룬</param>
         /// <param name="socketIndex">장착할 소켓 인덱스</param>
         /// <returns>장착 해제된 룬, 없으면 null</returns>
         public void EquipRune(Rune rune, int socketIndex, out Rune unequippedRune)
         {
-            if (_runeSlot == 0 || socketIndex < 0 || socketIndex >= _runeSlot)
+            int activeSlots = ActiveRuneSlotCount;
+            if (activeSlots == 0 || socketIndex < 0 || socketIndex >= activeSlots)
             {
-                Debug.LogWarning("소켓 슬롯이 존재하지 않습니다.");
+                Debug.LogWarning("활성화된 소켓 슬롯이 존재하지 않습니다.");
                 unequippedRune = null;
                 return;
             }
@@ -306,20 +675,27 @@ namespace ElementalBlacksmithStory.Core
 
         public bool EquipRune(Rune rune, int socketIndex)
         {
+            int activeSlots = ActiveRuneSlotCount;
+            if (activeSlots == 0 || socketIndex < 0 || socketIndex >= activeSlots)
+            {
+                Debug.LogWarning("활성화된 소켓 슬롯이 존재하지 않습니다.");
+                return false;
+            }
             EquipRune(rune, socketIndex, out _);
             return true;
         }
 
         /// <summary>
-        /// 소켓에서 룬 장착 해제
+        /// 활성 소켓에서 룬 장착 해제 (잠긴 슬롯은 UnequipLockedRune 사용)
         /// </summary>
         /// <param name="socketIndex">장착 해제할 소켓 인덱스</param>
         /// <returns>장착 해제된 룬, 없으면 null</returns>
         public void UnequipRune(int socketIndex, out Rune unequippedRune)
         {
-            if (_runeSlot == 0 || socketIndex < 0 || socketIndex >= _runeSlot)
+            int activeSlots = ActiveRuneSlotCount;
+            if (activeSlots == 0 || socketIndex < 0 || socketIndex >= activeSlots)
             {
-                Debug.LogWarning("소켓 슬롯이 존재하지 않습니다.");
+                Debug.LogWarning("활성화된 소켓 슬롯이 존재하지 않습니다.");
                 unequippedRune = null;
                 return;
             }
@@ -330,13 +706,36 @@ namespace ElementalBlacksmithStory.Core
 
         public bool UnequipRune(int socketIndex)
         {
+            int activeSlots = ActiveRuneSlotCount;
+            if (activeSlots == 0 || socketIndex < 0 || socketIndex >= activeSlots)
+            {
+                Debug.LogWarning("활성화된 소켓 슬롯이 존재하지 않습니다.");
+                return false;
+            }
             UnequipRune(socketIndex, out _);
             return true;
         }
 
         /// <summary>
-        /// 해금된 룬 소켓 슬롯 수 설정 (0 ~ 3)
+        /// 잠긴 슬롯에 남아있는 룬을 강제 해제합니다 (장비점 2배 비용 해제용).
         /// </summary>
+        public bool UnequipLockedRune(int socketIndex, out Rune unequippedRune)
+        {
+            if (!IsRuneSlotLocked(socketIndex) || _runes[socketIndex] == null)
+            {
+                unequippedRune = null;
+                return false;
+            }
+            unequippedRune = _runes[socketIndex];
+            _runes[socketIndex] = null;
+            _onRuneChanged.OnNext((socketIndex, null));
+            return true;
+        }
+
+        /// <summary>
+        /// [Deprecated] 해금된 룬 소켓 슬롯 수 수동 설정 (0 ~ 3)
+        /// </summary>
+        [Obsolete("룬 슬롯은 무기 기본 슬롯과 현재 강화 수치(+50, +99)로 자동 결정됩니다.")]
         public void SetRuneSlot(int slotCount)
         {
             _runeSlot = Mathf.Clamp(slotCount, 0, _runes.Length);
@@ -344,15 +743,24 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
-        /// 소켓에 룬 확인
+        /// 잠금 여부와 무관하게 슬롯에 장착된 원본 룬 조회 (잠긴 룬 확인·해제용)
+        /// </summary>
+        public Rune GetRawRune(int socketIndex)
+        {
+            if (socketIndex < 0 || socketIndex >= _runes.Length) return null;
+            return _runes[socketIndex];
+        }
+
+        /// <summary>
+        /// 활성 소켓에 장착된 룬 확인 (잠긴 슬롯의 룬은 기능하지 않도록 null 반환)
         /// </summary>
         /// <param name="socketIndex">확인할 소켓 인덱스</param>
-        /// <returns>장착된 룬</returns>
+        /// <returns>장착된 활성 룬</returns>
         public Rune GetRune(int socketIndex)
         {
-            if (_runeSlot == 0 || socketIndex < 0 || socketIndex >= _runeSlot)
+            int activeSlots = ActiveRuneSlotCount;
+            if (activeSlots == 0 || socketIndex < 0 || socketIndex >= activeSlots)
             {
-                Debug.LogWarning("Invalid socket index");
                 return null;
             }
             return _runes[socketIndex];
@@ -360,8 +768,11 @@ namespace ElementalBlacksmithStory.Core
 
         public void Dispose()
         {
+            _enhanceLevel.Dispose();
+            _totalCost.Dispose();
             _onRuneSlotChanged.Dispose();
             _onRuneChanged.Dispose();
+            _onEvolutionSelected.Dispose();
         }
         public WeaponSaveData ToSaveData()
         {
@@ -370,6 +781,12 @@ namespace ElementalBlacksmithStory.Core
             {
                 runeIds[i] = _runes[i] != null ? _runes[i].Id : 0;
             }
+            uint[] candidateIds = new uint[_evolutionCandidateCount];
+            for (int i = 0; i < _evolutionCandidateCount; i++)
+            {
+                candidateIds[i] = _evolutionCandidateRecipeIds[i];
+            }
+#pragma warning disable CS0618
             var historyList = new List<EnhanceStepSaveData>(_enhanceHistory.Count);
             var steps = _enhanceHistory.ToArray();
             for (int i = steps.Length - 1; i >= 0; i--)
@@ -391,8 +808,13 @@ namespace ElementalBlacksmithStory.Core
                 Price = _basePrice,
                 RuneSlot = _runeSlot,
                 SocketedRuneIds = runeIds,
-                EnhanceHistory = historyList
+                EnhanceHistory = historyList,
+                EnhanceLevel = _enhanceLevel.Value,
+                EvolutionCandidateRecipeIds = candidateIds,
+                SelectedEvolutionRecipeId = _selectedEvolutionRecipeId,
+                TotalEnhanceCost = _totalCost.Value
             };
+#pragma warning restore CS0618
         }
         public static Weapon FromSaveData(WeaponSaveData saveData, SO_WeaponData weaponData, SO_WeaponData baseWeaponData, SO_RuneDatabase runeDatabase = null)
         {
@@ -405,7 +827,8 @@ namespace ElementalBlacksmithStory.Core
 
             if (runeDatabase != null && saveData.SocketedRuneIds != null)
             {
-                for (int i = 0; i < saveData.SocketedRuneIds.Length; i++)
+                int count = Mathf.Min(saveData.SocketedRuneIds.Length, weapon._runes.Length);
+                for (int i = 0; i < count; i++)
                 {
                     var runeId = saveData.SocketedRuneIds[i];
                     if (runeId > 0)
@@ -413,7 +836,8 @@ namespace ElementalBlacksmithStory.Core
                         var rune = runeDatabase.Get(runeId);
                         if (rune != null)
                         {
-                            weapon.EquipRune(new Rune(rune), i);
+                            // 잠긴 슬롯에 장착되어 있던 룬도 유실되지 않도록 직접 복원
+                            weapon._runes[i] = new Rune(rune);
                         }
                     }
                 }
@@ -422,6 +846,7 @@ namespace ElementalBlacksmithStory.Core
         }
     }
 
+    [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
     public readonly struct EnhanceStep
     {
         public uint WeaponId { get; }

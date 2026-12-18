@@ -32,8 +32,7 @@ namespace ElementalBlacksmithStory.UI
             CodexTreeLayoutType layoutType,
             in CodexNodeRenderInfo selfInfo,
             IReadOnlyList<CodexNodeRenderInfo> parents,
-            IReadOnlyList<CodexNodeRenderInfo> children,
-            WeaponSpriteLoader spriteLoader)
+            IReadOnlyList<CodexNodeRenderInfo> children)
         {
             int activeIndex = 0;
             if (lineView != null)
@@ -53,13 +52,13 @@ namespace ElementalBlacksmithStory.UI
                 case CodexTreeLayoutType.Root:
                 {
                     Vector2 selfPos = new Vector2(0f, rootVerticalSpacing * 0.5f);
-                    PlaceNode(ref activeIndex, selfInfo, selfPos, spriteLoader);
+                    PlaceNode(ref activeIndex, selfInfo, selfPos);
 
                     for (int i = 0; i < cCount; i++)
                     {
                         float x = (i - (cCount - 1) * 0.5f) * rootChildHorizontalSpacing;
                         Vector2 cPos = new Vector2(x, -rootVerticalSpacing * 0.5f);
-                        PlaceNode(ref activeIndex, children[i], cPos, spriteLoader);
+                        PlaceNode(ref activeIndex, children[i], cPos);
 
                         if (lineView != null)
                         {
@@ -75,13 +74,13 @@ namespace ElementalBlacksmithStory.UI
                 case CodexTreeLayoutType.Branch:
                 {
                     Vector2 selfPos = Vector2.zero;
-                    PlaceNode(ref activeIndex, selfInfo, selfPos, spriteLoader);
+                    PlaceNode(ref activeIndex, selfInfo, selfPos);
 
                     for (int i = 0; i < pCount; i++)
                     {
                         float y = ((pCount - 1) * 0.5f - i) * rowVerticalSpacing;
                         Vector2 pPos = new Vector2(-columnHorizontalSpacing, y);
-                        PlaceNode(ref activeIndex, parents[i], pPos, spriteLoader);
+                        PlaceNode(ref activeIndex, parents[i], pPos);
 
                         if (lineView != null)
                         {
@@ -96,7 +95,7 @@ namespace ElementalBlacksmithStory.UI
                     {
                         float y = ((cCount - 1) * 0.5f - i) * rowVerticalSpacing;
                         Vector2 cPos = new Vector2(columnHorizontalSpacing, y);
-                        PlaceNode(ref activeIndex, children[i], cPos, spriteLoader);
+                        PlaceNode(ref activeIndex, children[i], cPos);
 
                         if (lineView != null)
                         {
@@ -112,13 +111,13 @@ namespace ElementalBlacksmithStory.UI
                 case CodexTreeLayoutType.Leaf:
                 {
                     Vector2 selfPos = new Vector2(columnHorizontalSpacing * 0.5f, 0f);
-                    PlaceNode(ref activeIndex, selfInfo, selfPos, spriteLoader);
+                    PlaceNode(ref activeIndex, selfInfo, selfPos);
 
                     for (int i = 0; i < pCount; i++)
                     {
                         float y = ((pCount - 1) * 0.5f - i) * rowVerticalSpacing;
                         Vector2 pPos = new Vector2(-columnHorizontalSpacing * 0.5f, y);
-                        PlaceNode(ref activeIndex, parents[i], pPos, spriteLoader);
+                        PlaceNode(ref activeIndex, parents[i], pPos);
 
                         if (lineView != null)
                         {
@@ -133,7 +132,7 @@ namespace ElementalBlacksmithStory.UI
 
                 default:
                 {
-                    PlaceNode(ref activeIndex, selfInfo, Vector2.zero, spriteLoader);
+                    PlaceNode(ref activeIndex, selfInfo, Vector2.zero);
                     break;
                 }
             }
@@ -182,7 +181,7 @@ namespace ElementalBlacksmithStory.UI
             return fallbackNodeSize;
         }
 
-        private void PlaceNode(ref int activeIndex, in CodexNodeRenderInfo info, Vector2 anchoredPos, WeaponSpriteLoader spriteLoader)
+        private void PlaceNode(ref int activeIndex, in CodexNodeRenderInfo info, Vector2 anchoredPos)
         {
             WeaponCodexNodeView node = GetOrCreateNode(activeIndex);
             if (node == null) return;
@@ -193,7 +192,7 @@ namespace ElementalBlacksmithStory.UI
                 node.gameObject.SetActive(true);
             }
             node.RectTransform.anchoredPosition = anchoredPos;
-            node.SetData(info, spriteLoader);
+            node.SetData(info);
         }
 
         private WeaponCodexNodeView GetOrCreateNode(int index)

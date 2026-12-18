@@ -1,5 +1,4 @@
 using Cysharp.Text;
-using ElementalBlacksmithStory.Core;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -41,7 +40,7 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        public void SetData(in CodexGridSlotEntry entry, WeaponSpriteLoader spriteLoader)
+        public void SetData(in CodexGridSlotEntry entry)
         {
             if (nodeView == null)
             {
@@ -50,7 +49,7 @@ namespace ElementalBlacksmithStory.UI
 
             if (nodeView != null)
             {
-                nodeView.SetData(entry.NodeInfo, spriteLoader);
+                nodeView.SetData(entry.NodeInfo);
             }
 
             if (numberingText != null)

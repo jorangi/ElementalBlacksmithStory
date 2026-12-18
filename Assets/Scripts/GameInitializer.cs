@@ -63,7 +63,7 @@ namespace ElementalBlacksmithStory.Core
             mainAction = new();
             for (uint id = 30001; id <= 30030; id++)
             {
-                _acquireItemPublisher.Publish(new AcquireItemEvent(id, 500, sender: "System", reason: "Initial_Default"));
+                _acquireItemPublisher.Publish(new AcquireItemEvent(id, 5, sender: "System", reason: "Initial_Default"));
             }
             _sfxPublisher.Publish(new PlaySoundEvent(40201, true));
 

@@ -14,6 +14,7 @@ namespace ElementalBlacksmithStory.Core
         [SerializeField] private SO_MercenaryDatabase mercenaryDatabase;
         [SerializeField] private SO_SpriteSettings spriteSettings;
         [SerializeField] private SO_ProgressionSettings progressionSettings;
+        [SerializeField] private SO_EnhanceSettings enhanceSettings;
         protected override void Configure(IContainerBuilder builder)
         {
             base.Configure(builder);
@@ -25,6 +26,10 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterInstance(mercenaryDatabase);
             builder.RegisterInstance(spriteSettings);
             builder.RegisterInstance(progressionSettings);
+            if (enhanceSettings != null)
+            {
+                builder.RegisterInstance(enhanceSettings);
+            }
             new MessagePipeInstaller().Install(builder);
             new GameServiceInstaller().Install(builder);
             new UIInstaller().Install(builder);

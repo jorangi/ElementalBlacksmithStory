@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using ElementalBlacksmithStory.Inventory;
 using R3;
+using UnityEngine;
 using VContainer;
 
 namespace ElementalBlacksmithStory.UI
@@ -80,12 +83,17 @@ namespace ElementalBlacksmithStory.UI
         {
             if (_view == null || _weaponDatabase == null || _weaponDatabase.Items == null) return;
 
-            _entryBuffer.Clear();
+            RefreshAsync(_view.destroyCancellationToken).Forget();
+        }
+
+        private async UniTaskVoid RefreshAsync(CancellationToken ct)
+        {
             var items = _weaponDatabase.Items;
             uint currentAnvilWeaponId = _forgeManager != null && _forgeManager.CurrentWeapon != null
                 ? _forgeManager.CurrentWeapon.WeaponId
                 : 0u;
 
+            _entryBuffer.Clear();
             int numbering = 0;
             int unlockedCount = 0;
 
@@ -93,6 +101,12 @@ namespace ElementalBlacksmithStory.UI
             {
                 SO_WeaponData weapon = items[i];
                 if (weapon == null) continue;
+
+                Sprite sprite = _spriteLoader != null
+                    ? await _spriteLoader.GetSprite(weapon.Id, ct)
+                    : null;
+
+                if (ct.IsCancellationRequested) return;
 
                 numbering++;
                 bool isUnlocked = IsWeaponUnlocked(weapon.Id, currentAnvilWeaponId);
@@ -102,11 +116,11 @@ namespace ElementalBlacksmithStory.UI
                 }
 
                 bool isSelected = currentAnvilWeaponId != 0 && weapon.Id == currentAnvilWeaponId;
-                CodexNodeRenderInfo nodeInfo = new CodexNodeRenderInfo(weapon, isUnlocked, isSelected);
+                CodexNodeRenderInfo nodeInfo = new CodexNodeRenderInfo(weapon, sprite, isUnlocked, isSelected);
                 _entryBuffer.Add(new CodexGridSlotEntry(nodeInfo, numbering));
             }
 
-            _view.Render(_entryBuffer, unlockedCount, numbering, _spriteLoader);
+            _view.Render(_entryBuffer, unlockedCount, numbering);
         }
 
         private bool IsWeaponUnlocked(uint weaponId, uint currentAnvilWeaponId)

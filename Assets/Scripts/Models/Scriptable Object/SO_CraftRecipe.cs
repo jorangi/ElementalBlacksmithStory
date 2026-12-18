@@ -15,12 +15,14 @@ namespace ElementalBlacksmithStory.Data
     [Serializable]
     public struct RecipeOutcome
     {
-        [Header("제작법 성공확률")]
+        [Header("[Deprecated] 제작법 성공확률 (진화 100% 확정화로 미사용)")]
+        [Obsolete("진화는 100% 확정 성공으로 변경되어 기본 규칙에서 사용하지 않습니다. 추후 정리 예정.")]
         [Range(0f, 1f)]
         public float chance;
-        [Header("제작법 성공시")]
+        [Header("진화(제작법) 결과 무기")]
         public SO_WeaponData resultWeapon;
-        [Header("제작법 실패시")]
+        [Header("[Deprecated] 제작법 실패시 (강등 폐기, 시즌 규칙 재활용 검토용 유지)")]
+        [Obsolete("진화 강등이 폐기되어 기본 규칙에서 사용하지 않습니다. 시즌 규칙 재활용 여부 확정 전까지 유지합니다.")]
         public SO_WeaponData defaultFailWeapon;
     }
 

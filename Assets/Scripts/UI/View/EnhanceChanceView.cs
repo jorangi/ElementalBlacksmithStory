@@ -1,12 +1,14 @@
+using System;
 using System.Threading;
-using UnityEngine;
-using TMPro;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
+using TMPro;
+using UnityEngine;
 
 namespace ElementalBlacksmithStory.UI
 {
+    [Obsolete("ForgeView로 통합됨")]
     public class EnhanceChanceView : MonoBehaviour
     {
         [SerializeField] private TextMeshProUGUI chanceText;

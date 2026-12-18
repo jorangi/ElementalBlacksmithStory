@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using Cysharp.Text;
-using Cysharp.Threading.Tasks;
-using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using R3;
 using TMPro;
@@ -64,9 +61,6 @@ namespace ElementalBlacksmithStory.UI
         [Tooltip("잠긴 무기 외곽선용 UIEffect 컴포넌트 (선택)")]
         [SerializeField] private Behaviour lockedWeaponEffect;
 
-        private CancellationTokenSource _spriteLoadCts;
-        private uint _currentWeaponId;
-
         public bool IsVisible => (panelRoot != null ? panelRoot : gameObject).activeSelf;
         public bool IsDetailVisible => detailPageRoot != null && detailPageRoot.activeSelf;
 
@@ -122,15 +116,11 @@ namespace ElementalBlacksmithStory.UI
         }
 
         public void SetWeaponInfo(
-            uint weaponId,
             int numbering,
             string displayName,
             bool isUnlocked,
-            WeaponSpriteLoader spriteLoader)
+            Sprite weaponSprite)
         {
-            bool isSameWeapon = _currentWeaponId == weaponId && weaponImage != null && weaponImage.sprite != null;
-            _currentWeaponId = weaponId;
-
             if (numberingText != null)
             {
                 numberingText.SetText(ZString.Format("{0:D3}", numbering));
@@ -148,22 +138,10 @@ namespace ElementalBlacksmithStory.UI
 
             if (weaponImage != null)
             {
+                weaponImage.sprite = weaponSprite;
+                weaponImage.enabled = weaponSprite != null;
                 weaponImage.color = isUnlocked ? unlockedWeaponColor : lockedWeaponColor;
-                if (weaponId == 0)
-                {
-                    weaponImage.sprite = null;
-                    weaponImage.enabled = false;
-                }
             }
-
-            if (isSameWeapon || weaponId == 0 || spriteLoader == null)
-            {
-                return;
-            }
-
-            CancelSpriteLoad();
-            _spriteLoadCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
-            LoadWeaponSpriteAsync(weaponId, spriteLoader, isUnlocked, _spriteLoadCts.Token).Forget();
         }
 
         public void ApplyElementTheme(IReadOnlyList<ElementType> elementTypes)
@@ -206,37 +184,6 @@ namespace ElementalBlacksmithStory.UI
                     main.startColor = particleGradient;
                 }
             }
-        }
-
-        private async UniTaskVoid LoadWeaponSpriteAsync(
-            uint weaponId,
-            WeaponSpriteLoader spriteLoader,
-            bool isUnlocked,
-            CancellationToken ct)
-        {
-            if (weaponImage == null || spriteLoader == null || weaponId == 0) return;
-
-            Sprite sprite = await spriteLoader.GetSprite(weaponId, ct);
-            if (ct.IsCancellationRequested || this == null || _currentWeaponId != weaponId) return;
-
-            weaponImage.sprite = sprite;
-            weaponImage.enabled = sprite != null;
-            weaponImage.color = isUnlocked ? unlockedWeaponColor : lockedWeaponColor;
-        }
-
-        private void CancelSpriteLoad()
-        {
-            if (_spriteLoadCts != null)
-            {
-                _spriteLoadCts.Cancel();
-                _spriteLoadCts.Dispose();
-                _spriteLoadCts = null;
-            }
-        }
-
-        private void OnDestroy()
-        {
-            CancelSpriteLoad();
         }
     }
 }
