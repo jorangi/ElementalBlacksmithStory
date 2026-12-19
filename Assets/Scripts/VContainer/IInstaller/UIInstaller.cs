@@ -45,6 +45,9 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<WeaponCodexView>();
             builder.RegisterComponentInHierarchy<WeaponCodexGridView>();
             builder.RegisterComponentInHierarchy<WeaponCodexTreeView>();
+            builder.RegisterComponentInHierarchy<QuickSellPanelView>();
+            builder.RegisterComponentInHierarchy<EvolutionPanelView>();
+            builder.RegisterComponentInHierarchy<EvolutionSlideBoxView>();
 
 
             // Presenter 등록
@@ -73,6 +76,9 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<RuneEquipPresenter>().AsSelf();
             builder.RegisterEntryPoint<RuneSynthesisPresenter>().AsSelf();
             builder.RegisterEntryPoint<MercenaryInfoPresenter>().AsSelf();
+            builder.RegisterEntryPoint<QuickSellPanelPresenter>().AsSelf();
+            builder.RegisterEntryPoint<EvolutionPanelPresenter>().AsSelf();
+            builder.RegisterEntryPoint<EvolutionSlideBoxPresenter>().AsSelf();
             builder.Register<BidPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainWarningPresenter>(Lifetime.Singleton).AsSelf();

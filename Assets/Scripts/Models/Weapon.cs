@@ -81,6 +81,7 @@ namespace ElementalBlacksmithStory.Core
         private int _evolutionCandidateCount;
         private uint _selectedEvolutionRecipeId;
         private readonly Subject<uint> _onEvolutionSelected = new();
+        private readonly ReactiveProperty<bool> _needsEvolutionChoice = new(false);
         private string _cachedDisplayName = string.Empty;
         /// <summary>
         /// 무기 데이터 설정 시점에 고정된 진화 후보 레시피 ID 배열
@@ -107,6 +108,10 @@ namespace ElementalBlacksmithStory.Core
         /// </summary>
         public bool NeedsEvolutionChoice => !HasSelectedEvolution && _evolutionCandidateCount > 1 && IsEvolutionConditionMet;
         /// <summary>
+        /// 진화 선택 필요 여부 반응형 프로퍼티 (조건 충족/선택 완료/무기 교체 시 갱신)
+        /// </summary>
+        public ReadOnlyReactiveProperty<bool> NeedsEvolutionChoiceProperty => _needsEvolutionChoice;
+        /// <summary>
         /// 진화 버튼 활성화 가능 여부 (루트 고정 완료 + 현재 강화 수치가 진화 기준 이상)
         /// </summary>
         public bool CanEvolve => HasSelectedEvolution && IsEvolutionConditionMet;
@@ -121,6 +126,24 @@ namespace ElementalBlacksmithStory.Core
 
         public ReactiveProperty<ulong> _totalCost = new(0);
         public ReadOnlyReactiveProperty<ulong> TotalCost => _totalCost;
+        private bool _hasBestProfitRecord;
+        private uint _bestProfitEnhanceLevel;
+        private long _bestProfit;
+
+        /// <summary>
+        /// 동일 무기 ID 기준으로 최고 손익 기록이 1회 이상 갱신되었는지 여부
+        /// </summary>
+        public bool HasBestProfitRecord => _hasBestProfitRecord;
+
+        /// <summary>
+        /// 동일 무기 ID 기준으로 가장 이득이던(또는 손실이 적었던) 시점의 +N 강화 수치
+        /// </summary>
+        public uint BestProfitEnhanceLevel => _bestProfitEnhanceLevel;
+
+        /// <summary>
+        /// 동일 무기 ID 기준으로 기록된 최고 손익 (판매가 - 누적 비용)
+        /// </summary>
+        public long BestProfit => _bestProfit;
         string IShopItem.Name => _cachedDisplayName;
         public ulong Value => _basePrice;
 
@@ -220,10 +243,16 @@ namespace ElementalBlacksmithStory.Core
             {
                 RollEvolutionCandidates();
             }
+            RefreshNeedsEvolutionChoice();
             if (saveData.TotalEnhanceCost > 0)
             {
                 _totalCost.OnNext(saveData.TotalEnhanceCost);
             }
+            _hasBestProfitRecord = saveData.HasBestProfitRecord;
+            _bestProfitEnhanceLevel = saveData.BestProfitEnhanceLevel > (uint)MaxEnhanceLevel
+                ? (uint)MaxEnhanceLevel
+                : saveData.BestProfitEnhanceLevel;
+            _bestProfit = saveData.BestProfit;
 #pragma warning disable CS0618
             _runeSlot = ActiveRuneSlotCount;
             if (saveData.EnhanceHistory != null)
@@ -364,8 +393,13 @@ namespace ElementalBlacksmithStory.Core
         /// <param name="weaponData">새로운 SO 데이터</param>
         public void SetData(SO_WeaponData weaponData)
         {
+            uint prevWeaponId = WeaponId;
             int prevActiveSlots = ActiveRuneSlotCount;
             _weaponData = weaponData;
+            if (weaponData == null || weaponData.Id != prevWeaponId)
+            {
+                ResetBestProfitRecord();
+            }
             SyncBaseStats();
             RollEvolutionCandidates();
             RefreshDisplayName();
@@ -387,6 +421,7 @@ namespace ElementalBlacksmithStory.Core
 
             if (_weaponData == null || _weaponData.recipes == null || _weaponData.recipes.Count == 0)
             {
+                RefreshNeedsEvolutionChoice();
                 return;
             }
 
@@ -429,6 +464,16 @@ namespace ElementalBlacksmithStory.Core
             if (_evolutionCandidateCount == 1)
             {
                 _selectedEvolutionRecipeId = _evolutionCandidateRecipeIds[0];
+            }
+            RefreshNeedsEvolutionChoice();
+        }
+
+        private void RefreshNeedsEvolutionChoice()
+        {
+            bool needsChoice = NeedsEvolutionChoice;
+            if (_needsEvolutionChoice.Value != needsChoice)
+            {
+                _needsEvolutionChoice.Value = needsChoice;
             }
         }
 
@@ -489,6 +534,7 @@ namespace ElementalBlacksmithStory.Core
             int prevActiveSlots = ActiveRuneSlotCount;
             _enhanceLevel.Value = clamped;
             RefreshDisplayName();
+            RefreshNeedsEvolutionChoice();
             NotifyRuneSlotChangeIfNeeded(prevActiveSlots);
         }
 
@@ -511,6 +557,7 @@ namespace ElementalBlacksmithStory.Core
             if (!isValidCandidate) return false;
 
             _selectedEvolutionRecipeId = recipeId;
+            RefreshNeedsEvolutionChoice();
             _onEvolutionSelected.OnNext(recipeId);
             return true;
         }
@@ -561,10 +608,60 @@ namespace ElementalBlacksmithStory.Core
             _weaponData = nextWeaponData;
             _cost = nextWeaponData.cost;
             _basePrice = nextWeaponData.basePrice;
+            ResetBestProfitRecord();
             SyncBaseStats();
             RollEvolutionCandidates();
             RefreshDisplayName();
             NotifyRuneSlotChangeIfNeeded(prevActiveSlots);
+        }
+
+        /// <summary>
+        /// 판매가와 누적 비용의 차이(손익)를 오버플로우·부호 반전 없이 계산
+        /// </summary>
+        public static long CalculateProfit(ulong sellPrice, ulong accumulatedCost)
+        {
+            if (sellPrice >= accumulatedCost)
+            {
+                ulong diff = sellPrice - accumulatedCost;
+                return diff > (ulong)long.MaxValue ? long.MaxValue : (long)diff;
+            }
+            else
+            {
+                ulong diff = accumulatedCost - sellPrice;
+                return diff > (ulong)long.MaxValue ? long.MinValue : -(long)diff;
+            }
+        }
+
+        /// <summary>
+        /// 현재 강화 수치와 누적 비용 기준으로 최고 손익 스냅샷을 갱신
+        /// </summary>
+        public void RecordProfitSnapshot(ulong sellPrice)
+        {
+            uint level = _enhanceLevel.Value > 0 ? (uint)_enhanceLevel.Value : 0u;
+            RecordProfitSnapshot(level, CalculateProfit(sellPrice, _totalCost.Value));
+        }
+
+        /// <summary>
+        /// 지정 강화 수치와 손익으로 최고 손익 스냅샷을 갱신 (최초 기록이거나 기존 최고 손익 초과 시에만 갱신)
+        /// </summary>
+        public void RecordProfitSnapshot(uint enhanceLevel, long profit)
+        {
+            if (!_hasBestProfitRecord || profit > _bestProfit)
+            {
+                _hasBestProfitRecord = true;
+                _bestProfitEnhanceLevel = enhanceLevel > (uint)MaxEnhanceLevel ? (uint)MaxEnhanceLevel : enhanceLevel;
+                _bestProfit = profit;
+            }
+        }
+
+        /// <summary>
+        /// 동일 무기 ID 기준 최고 손익 기록 초기화
+        /// </summary>
+        public void ResetBestProfitRecord()
+        {
+            _hasBestProfitRecord = false;
+            _bestProfitEnhanceLevel = 0u;
+            _bestProfit = 0L;
         }
 
         /// <summary>
@@ -629,24 +726,27 @@ namespace ElementalBlacksmithStory.Core
             _cost = nextCost;
         }
         /// <summary>
-        /// 기본 가격 추가
+        /// [Deprecated] 기본 가격 추가
         /// </summary>
         /// <param name="price">추가할 기본 가격</param>
+        [Obsolete("현재 사용되지 않는 구버전 가격 누적 메서드입니다. 추후 정리 예정.")]
         public void PushPrice(ulong price)
         {
             _basePrice += price;
         }
         /// <summary>
-        /// 기본 가격 초기화
+        /// [Deprecated] 기본 가격 초기화
         /// </summary>
+        [Obsolete("진화 강등(롤백)이 폐기되어 더 이상 사용하지 않습니다. 추후 정리 예정.")]
         public void ClearPrice()
         {
             _enhanceHistory.Clear();
             _basePrice = 0;
         }
         /// <summary>
-        /// 비용 초기화
+        /// [Deprecated] 비용 초기화
         /// </summary>
+        [Obsolete("현재 사용되지 않는 구버전 비용 초기화 메서드입니다. 추후 정리 예정.")]
         public void ClearCost()
         {
             _cost = 0;
@@ -773,6 +873,7 @@ namespace ElementalBlacksmithStory.Core
             _onRuneSlotChanged.Dispose();
             _onRuneChanged.Dispose();
             _onEvolutionSelected.Dispose();
+            _needsEvolutionChoice.Dispose();
         }
         public WeaponSaveData ToSaveData()
         {
@@ -812,7 +913,10 @@ namespace ElementalBlacksmithStory.Core
                 EnhanceLevel = _enhanceLevel.Value,
                 EvolutionCandidateRecipeIds = candidateIds,
                 SelectedEvolutionRecipeId = _selectedEvolutionRecipeId,
-                TotalEnhanceCost = _totalCost.Value
+                TotalEnhanceCost = _totalCost.Value,
+                HasBestProfitRecord = _hasBestProfitRecord,
+                BestProfitEnhanceLevel = _bestProfitEnhanceLevel,
+                BestProfit = _bestProfit
             };
 #pragma warning restore CS0618
         }

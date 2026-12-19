@@ -99,7 +99,7 @@ namespace ElementalBlacksmithStory.UI
                 .ThrottleFirst(TimeSpan.FromMilliseconds(300))
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._service.Sell();
+                    self._service.QuickSell();
                 }).AddTo(_disposables);
             _view.OnInventoryButtonAsObservable()
                 .Subscribe(this, static (_, self) =>

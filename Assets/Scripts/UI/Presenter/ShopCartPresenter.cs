@@ -176,12 +176,7 @@ namespace ElementalBlacksmithStory.UI
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    if (self._currentModalItem is Weapon) return;
-
-                    int maxAmount = (int)self.GetModalMaxAmount();
-                    self._modalAmount = (uint)Mathf.Min((int)self._modalAmount + 1, maxAmount);
-                    self._selectShopAmountView.SetAmount(self._modalAmount);
-                    self.UpdateModalPriceAndWallet();
+                    self.AdjustModalAmount(1);
                 })
                 .AddTo(_disposables);
 
@@ -189,12 +184,31 @@ namespace ElementalBlacksmithStory.UI
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    if (self._currentModalItem is Weapon) return;
+                    self.AdjustModalAmount(-1);
+                })
+                .AddTo(_disposables);
 
-                    int maxAmount = (int)self.GetModalMaxAmount();
-                    self._modalAmount = (uint)Mathf.Max((int)self._modalAmount - 1, 0);
-                    self._selectShopAmountView.SetAmount(self._modalAmount);
-                    self.UpdateModalPriceAndWallet();
+            _selectShopAmountView.OnAddTenAsObservable()
+                .ThrottleFirst(TimeSpan.FromMilliseconds(20))
+                .Subscribe(this, static (_, self) =>
+                {
+                    self.AdjustModalAmount(10);
+                })
+                .AddTo(_disposables);
+
+            _selectShopAmountView.OnAddHundredAsObservable()
+                .ThrottleFirst(TimeSpan.FromMilliseconds(20))
+                .Subscribe(this, static (_, self) =>
+                {
+                    self.AdjustModalAmount(100);
+                })
+                .AddTo(_disposables);
+
+            _selectShopAmountView.OnMaxAsObservable()
+                .ThrottleFirst(TimeSpan.FromMilliseconds(20))
+                .Subscribe(this, static (_, self) =>
+                {
+                    self.SetModalAmount(self.GetModalMaxAmount());
                 })
                 .AddTo(_disposables);
 
@@ -202,12 +216,7 @@ namespace ElementalBlacksmithStory.UI
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (amount, self) =>
                 {
-                    if (self._currentModalItem is Weapon) return;
-
-                    int maxAmount = (int)self.GetModalMaxAmount();
-                    self._modalAmount = (uint)Mathf.Clamp((int)amount, 0, maxAmount);
-                    self._selectShopAmountView.SetAmount(self._modalAmount);
-                    self.UpdateModalPriceAndWallet();
+                    self.SetModalAmount(amount);
                 })
                 .AddTo(_disposables);
 
@@ -257,6 +266,32 @@ namespace ElementalBlacksmithStory.UI
                     self._selectShopAmountView.Hide();
                 })
                 .AddTo(_disposables);
+        }
+
+        private void AdjustModalAmount(int delta)
+        {
+            if (_currentModalItem is Weapon) return;
+
+            uint maxAmount = GetModalMaxAmount();
+            long nextAmount = (long)_modalAmount + delta;
+            uint clamped = nextAmount <= 0 ? 0u : (nextAmount >= maxAmount ? maxAmount : (uint)nextAmount);
+            ApplyModalAmount(clamped);
+        }
+
+        private void SetModalAmount(uint targetAmount)
+        {
+            if (_currentModalItem is Weapon) return;
+
+            uint maxAmount = GetModalMaxAmount();
+            uint clamped = targetAmount > maxAmount ? maxAmount : targetAmount;
+            ApplyModalAmount(clamped);
+        }
+
+        private void ApplyModalAmount(uint amount)
+        {
+            _modalAmount = amount;
+            _selectShopAmountView.SetAmount(_modalAmount);
+            UpdateModalPriceAndWallet();
         }
 
         private void OnModalSubmit()

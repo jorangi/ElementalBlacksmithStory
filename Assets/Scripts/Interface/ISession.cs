@@ -11,6 +11,9 @@ namespace ElementalBlacksmithStory.Core
         GeneralShop,
         EquipmentShop,
         TradingPost,
+        QuickSellPanel,
+        WeaponCodex,
+        WeaponCodexDetail
     }
     public interface ISession
     {

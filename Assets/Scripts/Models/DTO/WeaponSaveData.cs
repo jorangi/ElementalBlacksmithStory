@@ -32,5 +32,8 @@ namespace ElementalBlacksmithStory.Data.DTO
         public uint[] EvolutionCandidateRecipeIds { get; set; }
         public uint SelectedEvolutionRecipeId { get; set; }
         public ulong TotalEnhanceCost { get; set; }
+        public bool HasBestProfitRecord { get; set; }
+        public uint BestProfitEnhanceLevel { get; set; }
+        public long BestProfit { get; set; }
     }
 }

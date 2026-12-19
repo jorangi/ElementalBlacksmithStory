@@ -29,7 +29,6 @@ namespace ElementalBlacksmithStory.Core
         private readonly AuctionSimulatingService _auctionSimulateService;
         private readonly BargainSimulatingService _bargainSimulateService;
         private readonly ForgeManager _forgeManager;
-        private readonly IPublisher<QuickSellEvent> _quickSellPublisher;
         public Observable<IShopItem> OnBargainItemSettledAsObservable => _bargainSimulateService.OnItemSettledAsObservable;
         public Observable<IShopItem> OnBargainItemWithdrawAsObservable => _bargainSimulateService.OnItemWithdrawAsObservable;
 
@@ -41,8 +40,7 @@ namespace ElementalBlacksmithStory.Core
             IPublisher<AcquireItemEvent> acquireItemPublisher,
             SO_MaterialDatabase materialDatabase,
             SO_RuneDatabase runeDatabase,
-            ForgeManager forgeManager = null,
-            IPublisher<QuickSellEvent> quickSellPublisher = null
+            ForgeManager forgeManager = null
         )
         {
             _playerData = playerData;
@@ -52,7 +50,6 @@ namespace ElementalBlacksmithStory.Core
             _auctionSimulateService = auctionSimulateService;
             _bargainSimulateService = bargainSimulateService;
             _forgeManager = forgeManager;
-            _quickSellPublisher = quickSellPublisher;
 
             _auctionSimulateService.SetAuctionHandler(
                 getCurerentPrice: itemId => _highestBids.TryGetValue(itemId, out var bid) ? bid.Price : 0,
@@ -266,10 +263,6 @@ namespace ElementalBlacksmithStory.Core
                     list.Add(registeredItem);
                 }
                 _bargainSimulateService.RegisterItem(registeredItem);
-            }
-            if (isEquippedWeaponRegistered)
-            {
-                _quickSellPublisher?.Publish(new QuickSellEvent(0));
             }
         }
 

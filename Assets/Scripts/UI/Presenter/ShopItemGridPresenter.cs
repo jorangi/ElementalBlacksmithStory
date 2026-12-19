@@ -180,22 +180,34 @@ namespace ElementalBlacksmithStory.UI
             _strategy = strategy;
             if (_isInitialized) RefreshGridAsync().Forget();
         }
+        private bool UpdateDisplayedPocketAmounts(uint itemId, uint count)
+        {
+            bool updated = false;
+            foreach (var kvp in _displayedShopItems)
+            {
+                var item = kvp.Value;
+                if (item == null || item.ItemId != itemId) continue;
+
+                if (_displayItems.TryGetValue(kvp.Key, out var viewItem) && viewItem != null)
+                {
+                    viewItem.SetAmountInPocket(count);
+                    updated = true;
+                }
+            }
+            return updated;
+        }
+
         private void OnMaterialCountChanged((SO_MaterialData item, uint count) data)
         {
-            if (_strategy is not StandardShopModeStrategy) return;
             if (data.item == null) return;
 
-            if (_isSellMode)
+            if (_strategy is StandardShopModeStrategy && _isSellMode)
             {
                 if (data.count == 0)
                 {
                     RemoveItem(data.item.Id);
                 }
-                else if (_displayItems.TryGetValue(data.item.Id, out var viewItem))
-                {
-                    viewItem.SetAmountInPocket(data.count);
-                }
-                else
+                else if (!UpdateDisplayedPocketAmounts(data.item.Id, data.count))
                 {
                     var item = new MaterialShopItem(data.item, data.count);
                     if (_categoryFilter == null || _categoryFilter(item))
@@ -203,32 +215,23 @@ namespace ElementalBlacksmithStory.UI
                         AddItem(item).Forget();
                     }
                 }
+                return;
             }
-            else
-            {
-                if (_displayItems.TryGetValue(data.item.Id, out var viewItem))
-                {
-                    viewItem.SetAmountInPocket(data.count);
-                }
-            }
+
+            UpdateDisplayedPocketAmounts(data.item.Id, data.count);
         }
 
         private void OnRuneCountChanged((SO_RuneData item, uint count) data)
         {
-            if (_strategy is not StandardShopModeStrategy) return;
             if (data.item == null) return;
 
-            if (_isSellMode)
+            if (_strategy is StandardShopModeStrategy && _isSellMode)
             {
                 if (data.count == 0)
                 {
                     RemoveItem(data.item.Id);
                 }
-                else if (_displayItems.TryGetValue(data.item.Id, out var viewItem))
-                {
-                    viewItem.SetAmountInPocket(data.count);
-                }
-                else
+                else if (!UpdateDisplayedPocketAmounts(data.item.Id, data.count))
                 {
                     var item = new Rune(data.item);
                     if (_categoryFilter == null || _categoryFilter(item))
@@ -236,14 +239,10 @@ namespace ElementalBlacksmithStory.UI
                         AddItem(item).Forget();
                     }
                 }
+                return;
             }
-            else
-            {
-                if (_displayItems.TryGetValue(data.item.Id, out var viewItem))
-                {
-                    viewItem.SetAmountInPocket(data.count);
-                }
-            }
+
+            UpdateDisplayedPocketAmounts(data.item.Id, data.count);
         }
 
         public async UniTask StartAsync(CancellationToken ct = default)

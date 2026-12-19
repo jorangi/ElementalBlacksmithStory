@@ -19,6 +19,9 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private TMP_InputField countText;
         [SerializeField] private Button decreseButton;
         [SerializeField] private Button increaseButton;
+        [SerializeField] private Button addTenButton;
+        [SerializeField] private Button addHundredButton;
+        [SerializeField] private Button maxButton;
         [SerializeField] private Button purchaseButton;
         [SerializeField] private Button submitButton;
         [SerializeField] private Button cancelButton;
@@ -71,13 +74,33 @@ namespace ElementalBlacksmithStory.UI
             {
                 if (increaseButton != null) increaseButton.interactable = false;
                 if (decreseButton != null) decreseButton.interactable = false;
+                if (addTenButton != null) addTenButton.interactable = false;
+                if (addHundredButton != null) addHundredButton.interactable = false;
+                if (maxButton != null) maxButton.interactable = false;
                 if (countText != null) countText.interactable = false;
                 return;
             }
 
+            bool canIncrease = amount < MaterialCount;
+
             if (increaseButton != null)
             {
-                increaseButton.interactable = amount < MaterialCount;
+                increaseButton.interactable = canIncrease;
+            }
+
+            if (addTenButton != null)
+            {
+                addTenButton.interactable = canIncrease;
+            }
+
+            if (addHundredButton != null)
+            {
+                addHundredButton.interactable = canIncrease;
+            }
+
+            if (maxButton != null)
+            {
+                maxButton.interactable = canIncrease;
             }
 
             if (decreseButton != null)
@@ -136,6 +159,9 @@ namespace ElementalBlacksmithStory.UI
         {
             EnsureButtonSound(increaseButton, false);
             EnsureButtonSound(decreseButton, false);
+            EnsureButtonSound(addTenButton, true);
+            EnsureButtonSound(addHundredButton, true);
+            EnsureButtonSound(maxButton, true);
             EnsureButtonSound(submitButton, true);
             EnsureButtonSound(cancelButton, true);
         }
@@ -182,6 +208,9 @@ namespace ElementalBlacksmithStory.UI
             return _decreaseHoldButton != null ? _decreaseHoldButton.OnTickAsObservable() : decreseButton.OnClickAsObservable();
         }
 
+        public Observable<Unit> OnAddTenAsObservable() => addTenButton != null ? addTenButton.OnClickAsObservable() : Observable.Empty<Unit>();
+        public Observable<Unit> OnAddHundredAsObservable() => addHundredButton != null ? addHundredButton.OnClickAsObservable() : Observable.Empty<Unit>();
+        public Observable<Unit> OnMaxAsObservable() => maxButton != null ? maxButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnPurchaseAsObservable() => purchaseButton != null ? purchaseButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnSubmitAsObservable() => submitButton != null ? submitButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnCancelAsObservable() => cancelButton != null ? cancelButton.OnClickAsObservable() : Observable.Empty<Unit>();

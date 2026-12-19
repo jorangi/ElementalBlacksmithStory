@@ -23,11 +23,11 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterMessageBroker<ChangeSelectedMaterialsEvent>(options);
             builder.RegisterMessageBroker<GameExitEvent>(options);
             builder.RegisterMessageBroker<PlaySoundEvent>(options);
-            builder.RegisterMessageBroker<QuickSellEvent>(options);
             builder.RegisterMessageBroker<StartDialogueEvent>(options);
             builder.RegisterMessageBroker<StartShopDialogueEvent>(options);
             builder.RegisterMessageBroker<AcquireItemEvent>(options);
             builder.RegisterMessageBroker<RegisterBargainItemEvent>(options);
+            builder.RegisterMessageBroker<QuickSellCompleteEvent>(options);
 
             // VFX / Particle 이벤트
             builder.RegisterMessageBroker<CoinParticleEvent>(options);

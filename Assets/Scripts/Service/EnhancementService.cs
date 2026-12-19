@@ -45,7 +45,8 @@ namespace ElementalBlacksmithStory.Core
         private readonly IPublisher<AcquireItemEvent> _acquireItemPublisher;
         private readonly ReactiveProperty<EnhanceInfoPayload> enhanceInfo = new();
         public ReadOnlyReactiveProperty<EnhanceInfoPayload> EnhanceInfo => enhanceInfo;
-        IPublisher<PlaySoundEvent> _soundPublisher;
+        private readonly IPublisher<PlaySoundEvent> _soundPublisher;
+        private readonly IPublisher<QuickSellCompleteEvent> _quickSellPublisher;
         private readonly IDisposable subscription;
         private SO_WeaponDatabase _weaponDatabase;
         private SO_MaterialDatabase _materialDatabase;
@@ -94,6 +95,7 @@ namespace ElementalBlacksmithStory.Core
                                     IPublisher<ChangeSelectedMaterialsEvent> changedSelectedMaterialPublisher,
                                     IPublisher<UpdateEnhanceChanceEvent> updateEnhanceChancePublisher,
                                     IPublisher<AcquireItemEvent> acquireItemPublisher,
+                                    IPublisher<QuickSellCompleteEvent> quickSellPublisher,
                                     SO_WeaponDatabase weaponDatabase,
                                     SO_MaterialDatabase materialDatabase,
                                     MaterialInventory materialInventory,
@@ -114,6 +116,7 @@ namespace ElementalBlacksmithStory.Core
             _equipmentInventory = equipmentInventory;
             _recipeKeyHelper = recipeKeyHelper;
             _recipeUnlockService = recipeUnlockService;
+            _quickSellPublisher = quickSellPublisher;
 #pragma warning disable CS0618
             _weaponRollbackService = weaponRollbackService;
             _pathService = pathService;
@@ -877,7 +880,7 @@ namespace ElementalBlacksmithStory.Core
         /// <summary>
         /// 현재 모루 위 무기를 빠른 판매 가격으로 판매
         /// </summary>
-        public void Sell()
+        public void QuickSell()
         {
             if (_currentWeapon == null) return;
             ulong baseSellPrice = _playerData.TryConsumeLatestPrice(_currentWeapon.WeaponId, out ulong latestPrice)
@@ -886,8 +889,25 @@ namespace ElementalBlacksmithStory.Core
             ulong price = _enhanceSettings != null
                 ? _enhanceSettings.CalculateEnhancedSellPrice(baseSellPrice, _currentWeapon.EnhanceLevel)
                 : baseSellPrice;
-            if (price == 0) return;
-
+            // [임시] 테스트용: 판매가 0원이어도 빠른 판매가 동작하도록 차단 조건을 주석 처리
+            // if (price == 0) return;
+            uint[] runeIds = new uint[_currentWeapon.ActiveRuneSlotCount];
+            for (int i = 0; i < runeIds.Length; i++)
+            {
+                runeIds[i] = _currentWeapon.GetRune(i).ItemId;
+            }
+            _quickSellPublisher.Publish(
+                new QuickSellCompleteEvent
+                {
+                    DisplayName = _currentWeapon.DisplayName,
+                    WeaponId = _currentWeapon.WeaponId,
+                    RuneIds = runeIds,
+                    SellPrice = price,
+                    AccumulatedCost = _currentWeapon.TotalCost.CurrentValue,
+                    BestProfitTime = _currentWeapon.BestProfitEnhanceLevel,
+                    BestProfit = _currentWeapon.BestProfit
+                }
+            );
             _playerData.AddMoney(price);
             totalCost = 0;
 

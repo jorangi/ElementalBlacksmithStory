@@ -19,7 +19,6 @@ namespace ElementalBlacksmithStory.UI
         private readonly CompositeDisposable _disposables = new();
         private ulong sellPrice;
         private ulong _currentTotalCost;
-        private readonly IPublisher<QuickSellEvent> _sellEventPublisher;
         private readonly IPublisher<CoinParticleEvent> _coinParticlePublisher;
         private readonly PlayerData _playerData;
         private Weapon _currentWeapon;
@@ -29,12 +28,10 @@ namespace ElementalBlacksmithStory.UI
             SO_WeaponDatabase weaponDataBase,
             QuickSellView view,
             ISubscriber<ChangeWeaponEvent> weaponChangeSubscriber,
-            IPublisher<QuickSellEvent> sellEventPublisher,
             PlayerData playerData,
             IPublisher<CoinParticleEvent> coinParticlePublisher)
         {
             this._view = view;
-            _sellEventPublisher = sellEventPublisher;
             _coinParticlePublisher = coinParticlePublisher;
             _playerData = playerData;
 
@@ -95,7 +92,6 @@ namespace ElementalBlacksmithStory.UI
 
             ulong currentSellPrice = sellPrice;
             if (currentSellPrice == 0) return;
-            _sellEventPublisher.Publish(new QuickSellEvent(currentSellPrice));
         }
 
         public void Start() { }
