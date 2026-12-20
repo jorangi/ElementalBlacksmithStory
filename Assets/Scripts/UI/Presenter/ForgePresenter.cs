@@ -21,7 +21,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly EnhancementService _service;
         private readonly ForgeManager _forgeManager;
         private readonly PlayerData _playerData;
-        private readonly WeaponCodexPresenter _weaponCodexPresenter;
+        private readonly WeaponCodexGridPresenter _weaponCodexGridPresenter;
         private readonly InventoryPresenter _inventoryPresenter;
         private readonly MaterialInventory _materialInventory;
         private readonly MaterialSpriteLoader _materialSpriteLoader;
@@ -35,7 +35,7 @@ namespace ElementalBlacksmithStory.UI
             PlayerData playerData,
             SO_WeaponDatabase weaponDB,
             ISubscriber<ChangeWeaponEvent> weaponChangeSubscriber,
-            WeaponCodexPresenter weaponCodexPresenter,
+            WeaponCodexGridPresenter weaponCodexGridPresenter,
             InventoryPresenter inventoryPresenter,
             MaterialInventory materialInventory,
             MaterialSpriteLoader materialSpriteLoader
@@ -46,7 +46,7 @@ namespace ElementalBlacksmithStory.UI
             _forgeManager = forgeManager;
             _playerData = playerData;
             _weaponDB = weaponDB;
-            _weaponCodexPresenter = weaponCodexPresenter;
+            _weaponCodexGridPresenter = weaponCodexGridPresenter;
             _inventoryPresenter = inventoryPresenter;
             _materialInventory = materialInventory;
             _materialSpriteLoader = materialSpriteLoader;
@@ -109,7 +109,7 @@ namespace ElementalBlacksmithStory.UI
             _view.OnRecipeTreeButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._weaponCodexPresenter.Toggle();
+                    self._weaponCodexGridPresenter.Toggle();
                 }).AddTo(_disposables);
         }
         public void Start()
@@ -189,7 +189,8 @@ namespace ElementalBlacksmithStory.UI
 
                     if (ct.IsCancellationRequested) return;
 
-                    _materialBuffer[validCount++] = new ForgeMaterialDisplayData(sprite, ownedCount, rm.count);
+                    bool isFulfilled = ownedCount >= rm.count;
+                    _materialBuffer[validCount++] = new ForgeMaterialDisplayData(sprite, ownedCount, rm.count, isFulfilled);
                 }
 
                 if (ct.IsCancellationRequested) return;

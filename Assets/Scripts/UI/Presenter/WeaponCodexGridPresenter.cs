@@ -14,68 +14,129 @@ namespace ElementalBlacksmithStory.UI
     /// <summary>
     /// 무기 도감 목록 페이지
     /// </summary>
-    public class WeaponCodexGridPresenter : IDisposable
+    public class WeaponCodexGridPresenter : IDisposable, ISession
     {
         private readonly WeaponCodexGridView _view;
+        private readonly WeaponCodexDetailView _codexView;
+        private readonly WeaponCodexDetailPresenter _detailPresenter;
         private readonly SO_WeaponDatabase _weaponDatabase;
         private readonly WeaponCodexGraphService _graphService;
         private readonly RecipeUnlockService _recipeUnlockService;
         private readonly EquipmentInventory _equipmentInventory;
         private readonly ForgeManager _forgeManager;
         private readonly WeaponSpriteLoader _spriteLoader;
+        private readonly SessionNavigationService _sessionNavigationService;
 
         private readonly List<CodexGridSlotEntry> _entryBuffer = new(80);
         private readonly CompositeDisposable _disposables = new();
-        private readonly Subject<uint> _onWeaponSelected = new();
 
-        public bool IsVisible => _view != null && _view.IsVisible;
-        public Observable<uint> OnWeaponSelected => _onWeaponSelected;
+        public bool IsVisible => _codexView != null && _codexView.IsVisible;
+        public SessionType SessionType => SessionType.Codex;
+        public bool CanGoBack => true;
 
         [Inject]
         public WeaponCodexGridPresenter(
             WeaponCodexGridView view,
+            WeaponCodexDetailView codexView,
+            WeaponCodexDetailPresenter detailPresenter,
             SO_WeaponDatabase weaponDatabase,
             WeaponCodexGraphService graphService,
             RecipeUnlockService recipeUnlockService,
             EquipmentInventory equipmentInventory,
             ForgeManager forgeManager,
-            WeaponSpriteLoader spriteLoader)
+            WeaponSpriteLoader spriteLoader,
+            SessionNavigationService sessionNavigationService
+        )
         {
             _view = view;
+            _codexView = codexView;
+            _detailPresenter = detailPresenter;
             _weaponDatabase = weaponDatabase;
             _graphService = graphService;
             _recipeUnlockService = recipeUnlockService;
             _equipmentInventory = equipmentInventory;
             _forgeManager = forgeManager;
             _spriteLoader = spriteLoader;
+            _sessionNavigationService = sessionNavigationService;
 
             if (_view != null)
             {
                 _view.OnSlotClicked
-                    .Subscribe(this, static (weaponId, self) =>
-                    {
-                        if (weaponId != 0)
-                        {
-                            self._onWeaponSelected.OnNext(weaponId);
-                        }
-                    })
+                    .Subscribe(this, static (weaponId, self) => self.OpenDetail(weaponId))
+                    .AddTo(_disposables);
+            }
+
+            if (_detailPresenter != null)
+            {
+                _detailPresenter.OnClosed
+                    .Subscribe(this, static (_, self) => self.OnDetailClosed())
                     .AddTo(_disposables);
             }
         }
 
+        public void Toggle()
+        {
+            if (IsVisible) OnBackOrCloseClicked();
+            else Show();
+        }
+
         public void Show()
         {
-            if (_view == null) return;
+            if (_view == null || _codexView == null) return;
+
+            bool wasVisible = IsVisible;
+            _codexView.Show();
+            _codexView.HideDetail();
+            _codexView.ApplyDefaultTheme();
+            _view.Show();
+            Refresh();
+
+            if (!wasVisible)
+            {
+                _sessionNavigationService.PushSession(this);
+            }
+        }
+
+        public bool OnBack()
+        {
+            if (_view != null)
+            {
+                _view.Hide();
+            }
+
+            if (_codexView != null)
+            {
+                _codexView.Hide();
+            }
+
+            return true;
+        }
+
+        private void OpenDetail(uint weaponId)
+        {
+            if (weaponId == 0 || _detailPresenter == null) return;
+
+            if (_view != null)
+            {
+                _view.Hide();
+            }
+
+            _detailPresenter.Show(weaponId);
+        }
+
+        private void OnDetailClosed()
+        {
+            if (_view == null || !IsVisible) return;
 
             _view.Show();
             Refresh();
         }
 
-        public void Hide()
+        private void OnBackOrCloseClicked()
         {
-            if (_view != null)
+            if (!_sessionNavigationService.TryPopSession())
             {
-                _view.Hide();
+                OnBack();
             }
         }
 
@@ -120,6 +181,7 @@ namespace ElementalBlacksmithStory.UI
                 _entryBuffer.Add(new CodexGridSlotEntry(nodeInfo, numbering));
             }
 
+            if (!_view.IsVisible) return;
             _view.Render(_entryBuffer, unlockedCount, numbering);
         }
 
@@ -166,7 +228,6 @@ namespace ElementalBlacksmithStory.UI
         public void Dispose()
         {
             _disposables.Dispose();
-            _onWeaponSelected.Dispose();
         }
     }
 }

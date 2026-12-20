@@ -175,16 +175,10 @@ namespace ElementalBlacksmithStory.UI
             _itemCards.Clear();
             SetCurrentItem(null, null, null);
         }
-        public async UniTask Show()
+        public void Show()
         {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
-            if (_motionHandle.IsPlaying())
-            {
-                _motionHandle.Cancel();
-            }
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
             _backPanelImage.gameObject.SetActive(true);
-
             _motionHandle = LSequence.Create()
                                     .Append(
                                         LMotion.Create(Color.clear, _backPanelColor, ANIM_DURATION)
@@ -195,17 +189,10 @@ namespace ElementalBlacksmithStory.UI
                                                 .WithEase(Ease.InOutBack)
                                                 .BindToLocalScale(_panel))
                                     .Run().AddTo(gameObject);
-
-            await _motionHandle.ToUniTask(_cts.Token).SuppressCancellationThrow();
         }
-        public async UniTask Hide()
+        public void Hide()
         {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
-            if (_motionHandle.IsPlaying())
-            {
-                _motionHandle.Cancel();
-            }
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
 
             _motionHandle = LSequence.Create()
                                     .Append(
@@ -215,18 +202,13 @@ namespace ElementalBlacksmithStory.UI
                                     .Append(
                                         LMotion.Create(_backPanelColor, Color.clear, ANIM_DURATION)
                                                 .WithEase(Ease.InOutBack)
+                                                .WithOnComplete(() => _backPanelImage.gameObject.SetActive(false))
                                                 .BindToColor(_backPanelImage))
                                     .Run().AddTo(gameObject);
-
-            await _motionHandle.ToUniTask(_cts.Token).SuppressCancellationThrow();
-
-            _backPanelImage.gameObject.SetActive(false);
         }
-        public async UniTask IndicatorAnimation(InventoryType inventoryType)
+        public void IndicatorAnimation(InventoryType inventoryType)
         {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
-            if (_motionHandle.IsPlaying()) _motionHandle.Cancel();
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
             _equipmentTabText.fontStyle = FontStyles.Normal;
             _materialTabText.fontStyle = FontStyles.Normal;
             _runeTabText.fontStyle = FontStyles.Normal;
@@ -259,7 +241,6 @@ namespace ElementalBlacksmithStory.UI
                                     .WithEase(Ease.OutQuint)
                                     .BindToAnchoredPosition(_indicator)
                                     .AddTo(_indicator.gameObject);
-            await _motionHandle.ToUniTask(_cts.Token).SuppressCancellationThrow();
         }
         public void SetCurrentItem(Sprite Icon, string Name, string Desc)
         {

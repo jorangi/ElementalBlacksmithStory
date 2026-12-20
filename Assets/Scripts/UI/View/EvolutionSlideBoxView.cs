@@ -4,6 +4,7 @@ using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using LitMotion;
 using LitMotion.Extensions;
+using R3;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -26,6 +27,8 @@ namespace ElementalBlacksmithStory.UI
 
         [LabelText("박스")]
         [SerializeField] private RectTransform _rect;
+        [LabelText("박스 버튼")]
+        [SerializeField] private Button _boxButton;
 
         [LabelText("무기 이미지")]
         [SerializeField] private Image _weaponImage;
@@ -57,8 +60,12 @@ namespace ElementalBlacksmithStory.UI
         private MotionHandle _motionHandle;
         private const float ANIM_DUR = 0.2f;
         private const float STAY_TIME = 2.0f;
+        private const string EVOLVE_READY_TEXT = "진화 가능";
+        private const string EVOLVE_LACK_TEXT = "진화 재료 부족";
         private Action _onShrink;
         private Action _onSwitching;
+
+        public bool IsExpanded { get; private set; }
 
         private void Awake()
         {
@@ -66,11 +73,28 @@ namespace ElementalBlacksmithStory.UI
             _onSwitching = SwitchingObject;
         }
 
+        public Observable<Unit> OnBoxClickAsObservable()
+        {
+            if (_boxButton == null)
+            {
+                return Observable.Empty<Unit>();
+            }
+            return _boxButton.OnClickAsObservable();
+        }
+
         public void SetWeaponSprite(Sprite sprite)
         {
             if (_weaponImage != null)
             {
                 _weaponImage.sprite = sprite;
+            }
+        }
+
+        public void SetEvolutionStatus(bool isAllMaterialsFulfilled)
+        {
+            if (_evoluionText != null)
+            {
+                _evoluionText.SetText(isAllMaterialsFulfilled ? EVOLVE_READY_TEXT : EVOLVE_LACK_TEXT);
             }
         }
 
@@ -98,9 +122,8 @@ namespace ElementalBlacksmithStory.UI
                     if (slot.IconImage != null) slot.IconImage.sprite = materials[i].Icon;
                     if (slot.AmountText != null)
                     {
-                        bool isFulfilled = materials[i].OwnedCount >= materials[i].RequiredCount;
                         slot.AmountText.SetText(ZString.Format(
-                            isFulfilled ? "{0:N0}" : "<color=red>{0:N0}({1:N0})</color>",
+                            materials[i].IsFulfilled ? "{0:N0}" : "<color=red>{0:N0}({1:N0})</color>",
                             materials[i].RequiredCount, materials[i].OwnedCount));
                     }
                 }
@@ -114,6 +137,8 @@ namespace ElementalBlacksmithStory.UI
         public void Show()
         {
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
+            IsExpanded = true;
+            if (_boxButton != null) _boxButton.interactable = true;
             _rect.gameObject.SetActive(true);
 
             _arrow.SetActive(false);
@@ -121,21 +146,24 @@ namespace ElementalBlacksmithStory.UI
             _evolutionTextObject.SetActive(true);
 
             _rect.anchoredPosition = _expandedPosition;
+            if (_weaponImage != null)
+            {
+                _weaponImage.rectTransform.anchoredPosition = _expandedWeaponPosition;
+            }
             _motionHandle = LSequence.Create()
                                             .Append(LMotion.Create(Vector3.zero, Vector3.one, ANIM_DUR)
-                                                                .WithOnComplete(null)
                                                                 .WithEase(Ease.InOutQuint)
                                                                 .BindToLocalScale(_rect))
-                                            .AppendInterval(STAY_TIME)
-                                            .Append(LMotion.Create(0, 0, 0)
+                                            .Append(LMotion.Create(0f, 1f, STAY_TIME)
                                                                 .WithOnComplete(_onShrink)
                                                                 .RunWithoutBinding())
                                             .Run().AddTo(gameObject);
         }
         public void Hide()
         {
-            //TODO: 진화 후 사라지는 애니메이션
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
+            IsExpanded = false;
+            if (_boxButton != null) _boxButton.interactable = false;
             _motionHandle = LMotion.Create(_rect.anchoredPosition, _hidePosition, ANIM_DUR)
                                     .WithEase(Ease.InOutQuint)
                                     .WithOnComplete(() =>
@@ -151,8 +179,8 @@ namespace ElementalBlacksmithStory.UI
         }
         public void Expand()
         {
-            //TODO: 한 번 클릭했을 때 박스가 확장되는 애니메이션
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
+            IsExpanded = true;
             _motionHandle = LSequence.Create()
                                         .Append(LMotion.Create(_shrinkedWeaponPosition, _expandedWeaponPosition, ANIM_DUR)
                                                         .WithEase(Ease.InOutQuint)
@@ -163,12 +191,15 @@ namespace ElementalBlacksmithStory.UI
                                                         .WithEase(Ease.InOutQuint)
                                                         .BindToAnchoredPosition(_rect)
                                                         .AddTo(gameObject))
+                                        .Insert(0.1f + ANIM_DUR, LMotion.Create(0f, 1f, STAY_TIME)
+                                                        .WithOnComplete(_onShrink)
+                                                        .RunWithoutBinding())
                                         .Run().AddTo(gameObject);
         }
         public void Shrink()
         {
-            //TODO: Show 혹은 Expand 상태의 박스가 축소하는 애니메이션
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
+            IsExpanded = false;
             _motionHandle = LSequence.Create()
                                         .Append(LMotion.Create(_expandedPosition, _shrinkedPosition, ANIM_DUR)
                                                         .WithEase(Ease.InOutQuint)

@@ -60,9 +60,27 @@ namespace ElementalBlacksmithStory.UI
             _equipmentInventory.OnRemoveWeapon
                 .Subscribe(this, static (_, self) => self.OnWeaponRemoved())
                 .AddTo(_disposables);
+
+            _view.OnBoxClickAsObservable()
+                .Subscribe(this, static (_, self) => self.OnClickBox())
+                .AddTo(_disposables);
         }
 
         public void Start() { }
+
+        private void OnClickBox()
+        {
+            if (!_isShown) return;
+
+            if (!_view.IsExpanded)
+            {
+                _view.Expand();
+                return;
+            }
+
+            Debug.Log("진화 모달");
+            // TODO: 진화 모달창 열기 연결
+        }
 
         private void BindWeapon(Weapon weapon)
         {
@@ -73,6 +91,7 @@ namespace ElementalBlacksmithStory.UI
                 SetVisible(false, null);
                 _view.SetWeaponSprite(null);
                 _view.SetMaterials(_materialBuffer, 0);
+                _view.SetEvolutionStatus(false);
                 return;
             }
 
@@ -185,6 +204,7 @@ namespace ElementalBlacksmithStory.UI
             {
                 _view.SetWeaponSprite(null);
                 _view.SetMaterials(_materialBuffer, 0);
+                _view.SetEvolutionStatus(false);
                 return;
             }
 
@@ -200,6 +220,7 @@ namespace ElementalBlacksmithStory.UI
 
                 var recipeMats = recipe.recipeMaterials;
                 int validCount = 0;
+                bool allFulfilled = true;
 
                 if (recipeMats != null)
                 {
@@ -240,12 +261,15 @@ namespace ElementalBlacksmithStory.UI
                             Array.Resize(ref _materialBuffer, validCount + 1);
                         }
 
-                        _materialBuffer[validCount++] = new ForgeMaterialDisplayData(sprite, ownedCount, requiredCount);
+                        bool isFulfilled = ownedCount >= requiredCount;
+                        if (!isFulfilled) allFulfilled = false;
+                        _materialBuffer[validCount++] = new ForgeMaterialDisplayData(sprite, ownedCount, requiredCount, isFulfilled);
                     }
                 }
 
                 if (ct.IsCancellationRequested) return;
                 _view.SetMaterials(_materialBuffer, validCount);
+                _view.SetEvolutionStatus(allFulfilled);
 
                 if (showAfterLoad && _isShown && _forgeManager.CurrentWeapon == weapon && weapon.CanEvolve)
                 {

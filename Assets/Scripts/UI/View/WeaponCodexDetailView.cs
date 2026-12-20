@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Cysharp.Text;
 using ElementalBlacksmithStory.Data;
-using R3;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -24,12 +23,11 @@ namespace ElementalBlacksmithStory.UI
     /// <summary>
     /// 무기 도감 상세 패널
     /// </summary>
-    public class WeaponCodexView : MonoBehaviour
+    public class WeaponCodexDetailView : MonoBehaviour
     {
-        [Header("패널 및 버튼")]
+        [Header("패널")]
         [SerializeField] private GameObject panelRoot;
         [SerializeField] private GameObject detailPageRoot;
-        [SerializeField] private Button closeButton;
 
         [Header("테마 적용 대상 그래픽")]
         [SerializeField] private Image panelBackground;
@@ -63,18 +61,6 @@ namespace ElementalBlacksmithStory.UI
 
         public bool IsVisible => (panelRoot != null ? panelRoot : gameObject).activeSelf;
         public bool IsDetailVisible => detailPageRoot != null && detailPageRoot.activeSelf;
-
-        public Observable<Unit> OnCloseClicked => closeButton != null
-            ? closeButton.OnClickAsObservable()
-            : Observable.Empty<Unit>();
-
-        private void Awake()
-        {
-            if (closeButton != null && !closeButton.TryGetComponent<UIButtonSound>(out _))
-            {
-                closeButton.gameObject.AddComponent<UIButtonSound>();
-            }
-        }
 
         public void Show()
         {

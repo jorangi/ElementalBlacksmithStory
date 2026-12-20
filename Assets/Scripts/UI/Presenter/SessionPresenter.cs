@@ -15,10 +15,12 @@ namespace ElementalBlacksmithStory.UI
             "선술집",
             "상점가",
             "도감",
+            "도감 상세",
             "인벤토리",
             "잡화점",
             "장비상점",
             "거래소",
+            "빠른 판매",
         };
 
         private readonly SessionView _view;

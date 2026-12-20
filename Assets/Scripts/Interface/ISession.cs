@@ -7,13 +7,12 @@ namespace ElementalBlacksmithStory.Core
         Tavern,
         Market,
         Codex,
+        CodexDetail,
         Inventory,
         GeneralShop,
         EquipmentShop,
         TradingPost,
         QuickSellPanel,
-        WeaponCodex,
-        WeaponCodexDetail
     }
     public interface ISession
     {

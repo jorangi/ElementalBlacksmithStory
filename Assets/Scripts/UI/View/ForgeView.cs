@@ -17,12 +17,14 @@ namespace ElementalBlacksmithStory.UI
         public readonly Sprite Icon;
         public readonly uint OwnedCount;
         public readonly uint RequiredCount;
+        public readonly bool IsFulfilled;
 
-        public ForgeMaterialDisplayData(Sprite icon, uint ownedCount, uint requiredCount)
+        public ForgeMaterialDisplayData(Sprite icon, uint ownedCount, uint requiredCount, bool isFulfilled)
         {
             Icon = icon;
             OwnedCount = ownedCount;
             RequiredCount = requiredCount;
+            IsFulfilled = isFulfilled;
         }
     }
 
@@ -145,9 +147,8 @@ namespace ElementalBlacksmithStory.UI
                     if (slot.IconImage != null) slot.IconImage.sprite = materials[i].Icon;
                     if (slot.AmountText != null)
                     {
-                        bool isFulfilled = materials[i].OwnedCount >= materials[i].RequiredCount;
                         slot.AmountText.SetText(ZString.Format(
-                            isFulfilled ? "{0:N0}" : "<color=red>{0:N0}({1:N0})</color>",
+                            materials[i].IsFulfilled ? "{0:N0}" : "<color=red>{0:N0}({1:N0})</color>",
                             materials[i].RequiredCount, materials[i].OwnedCount));
                     }
                 }

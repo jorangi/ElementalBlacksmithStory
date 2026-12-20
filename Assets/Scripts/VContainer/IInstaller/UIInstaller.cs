@@ -42,7 +42,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<BargainItemGridView>();
             builder.RegisterComponentInHierarchy<BargainRegisterItemDetailView>();
             builder.RegisterComponentInHierarchy<MercenaryInfoView>();
-            builder.RegisterComponentInHierarchy<WeaponCodexView>();
+            builder.RegisterComponentInHierarchy<WeaponCodexDetailView>();
             builder.RegisterComponentInHierarchy<WeaponCodexGridView>();
             builder.RegisterComponentInHierarchy<WeaponCodexTreeView>();
             builder.RegisterComponentInHierarchy<QuickSellPanelView>();
@@ -85,7 +85,7 @@ namespace ElementalBlacksmithStory.Core
             builder.Register<CustomerListPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainItemGridPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainRegisterItemDetailPresenter>(Lifetime.Singleton).AsSelf();
-            builder.Register<WeaponCodexPresenter>(Lifetime.Singleton).AsSelf();
+            builder.Register<WeaponCodexDetailPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<WeaponCodexGridPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<WeaponCodexTreePresenter>(Lifetime.Singleton).AsSelf();
 

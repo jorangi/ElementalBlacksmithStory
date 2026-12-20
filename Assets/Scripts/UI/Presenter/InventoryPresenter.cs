@@ -16,7 +16,7 @@ namespace ElementalBlacksmithStory.UI
         RUNE,
         CONSUMABLE
     }
-    public class InventoryPresenter : IStartable, IDisposable
+    public class InventoryPresenter : IStartable, IDisposable, ISession
     {
         private readonly CompositeDisposable _disposables = new();
         private PlayerData _playerData;
@@ -28,11 +28,16 @@ namespace ElementalBlacksmithStory.UI
         private readonly SO_MaterialDatabase _materialDatabase;
         private readonly SO_RuneDatabase _runeDatabase;
 
+        public SessionType SessionType => SessionType.Inventory;
+
+        public bool CanGoBack => true;
+        private readonly SessionNavigationService _sessionNavigationService;
+
         public void Start()
         {
             _currentType = InventoryType.EQUIPMENT;
             _view.SetEquipmentLayout(true);
-            _view.IndicatorAnimation(_currentType).Forget();
+            _view.IndicatorAnimation(_currentType);
             _view.ClearInventory();
             foreach (var weapon in _playerData.EquipmentInventory.GetAllActive())
             {
@@ -48,7 +53,8 @@ namespace ElementalBlacksmithStory.UI
             MaterialSpriteLoader materialSpriteLoader,
             RuneSpriteLoader runeSpriteLoader,
             SO_MaterialDatabase materialDatabase,
-            SO_RuneDatabase runeDatabase
+            SO_RuneDatabase runeDatabase,
+            SessionNavigationService sessionNavigationService
         // ConsumableSpriteLoader consumableSpriteLoader
 
         )
@@ -60,6 +66,7 @@ namespace ElementalBlacksmithStory.UI
             _runeSpriteLoader = runeSpriteLoader;
             _materialDatabase = materialDatabase;
             _runeDatabase = runeDatabase;
+            _sessionNavigationService = sessionNavigationService;
 
             _view.OnClickItem()
                 .Subscribe(this, static (id, self) =>
@@ -70,7 +77,8 @@ namespace ElementalBlacksmithStory.UI
             _view.OnClickCloseButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._view.Hide().Forget();
+                    self._sessionNavigationService.TryPopSession();
+                    self._view.Hide();
                 }).AddTo(_disposables);
             _playerData.MaterialInventory.OnItemCountChangedAsObservable
                 .Subscribe(this, static (data, self) =>
@@ -102,7 +110,7 @@ namespace ElementalBlacksmithStory.UI
                     if (self._currentType == InventoryType.EQUIPMENT) return;
                     self._currentType = InventoryType.EQUIPMENT;
                     self._view.SetEquipmentLayout(true);
-                    self._view.IndicatorAnimation(self._currentType).Forget();
+                    self._view.IndicatorAnimation(self._currentType);
                     self._view.ClearInventory();
                     foreach (var weapon in self._playerData.EquipmentInventory.GetAllActive())
                     {
@@ -116,7 +124,7 @@ namespace ElementalBlacksmithStory.UI
                     if (self._currentType == InventoryType.MATERIAL) return;
                     self._currentType = InventoryType.MATERIAL;
                     self._view.SetEquipmentLayout(false);
-                    self._view.IndicatorAnimation(self._currentType).Forget();
+                    self._view.IndicatorAnimation(self._currentType);
                     self._view.ClearInventory();
                     foreach (var material in self._playerData.MaterialInventory.GetAll())
                     {
@@ -130,7 +138,7 @@ namespace ElementalBlacksmithStory.UI
                     if (self._currentType == InventoryType.RUNE) return;
                     self._currentType = InventoryType.RUNE;
                     self._view.SetEquipmentLayout(false);
-                    self._view.IndicatorAnimation(self._currentType).Forget();
+                    self._view.IndicatorAnimation(self._currentType);
                     self._view.ClearInventory();
                     foreach (var rune in self._playerData.RuneInventory.GetAll())
                     {
@@ -211,11 +219,21 @@ namespace ElementalBlacksmithStory.UI
                     break;
             }
         }
-        public void Show() => _view.Show().Forget();
+        public void Show()
+        {
+            _sessionNavigationService.PushSession(this);
+            _view.Show();
+        }
         public void Dispose()
         {
             _disposables?.Dispose();
             _disposables?.Clear();
+        }
+
+        public bool OnBack()
+        {
+            _view.Hide();
+            return true;
         }
     }
 }

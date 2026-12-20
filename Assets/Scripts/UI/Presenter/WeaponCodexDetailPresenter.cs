@@ -14,10 +14,9 @@ namespace ElementalBlacksmithStory.UI
     /// <summary>
     /// 무기 도감 상세 패널의 표시 제어 및 하단 로컬 트리 연동
     /// </summary>
-    public class WeaponCodexPresenter : IDisposable, ISession
+    public class WeaponCodexDetailPresenter : IDisposable, ISession
     {
-        private readonly WeaponCodexView _view;
-        private readonly WeaponCodexGridPresenter _gridPresenter;
+        private readonly WeaponCodexDetailView _view;
         private readonly WeaponCodexTreePresenter _treePresenter;
         private readonly WeaponCodexGraphService _graphService;
         private readonly SO_WeaponDatabase _weaponDatabase;
@@ -25,21 +24,22 @@ namespace ElementalBlacksmithStory.UI
         private readonly EquipmentInventory _equipmentInventory;
         private readonly ForgeManager _forgeManager;
         private readonly WeaponSpriteLoader _spriteLoader;
+        private readonly SessionNavigationService _sessionNavigationService;
 
         private readonly CompositeDisposable _disposables = new();
+        private readonly Subject<Unit> _onClosed = new();
         private uint _currentWeaponId;
 
-        public bool IsVisible => _view != null && _view.IsVisible;
+        public bool IsVisible => _view != null && _view.IsDetailVisible;
         public uint CurrentWeaponId => _currentWeaponId;
+        public Observable<Unit> OnClosed => _onClosed;
 
-        public SessionType SessionType => SessionType.Codex;
+        public SessionType SessionType => SessionType.CodexDetail;
         public bool CanGoBack => true;
 
-        private readonly SessionNavigationService _sessionNavigationService;
         [Inject]
-        public WeaponCodexPresenter(
-            WeaponCodexView view,
-            WeaponCodexGridPresenter gridPresenter,
+        public WeaponCodexDetailPresenter(
+            WeaponCodexDetailView view,
             WeaponCodexTreePresenter treePresenter,
             WeaponCodexGraphService graphService,
             SO_WeaponDatabase weaponDatabase,
@@ -51,7 +51,6 @@ namespace ElementalBlacksmithStory.UI
             )
         {
             _view = view;
-            _gridPresenter = gridPresenter;
             _treePresenter = treePresenter;
             _graphService = graphService;
             _weaponDatabase = weaponDatabase;
@@ -61,93 +60,26 @@ namespace ElementalBlacksmithStory.UI
             _spriteLoader = spriteLoader;
             _sessionNavigationService = sessionNavigationService;
 
-            _gridPresenter?.OnWeaponSelected
-                    .Subscribe(this, static (weaponId, self) => self.ShowWeapon(weaponId))
-                    .AddTo(_disposables);
-
             _treePresenter?.OnWeaponSelected
-                    .Subscribe(this, static (weaponId, self) => self.ShowWeapon(weaponId))
+                    .Subscribe(this, static (weaponId, self) => self.Show(weaponId))
                     .AddTo(_disposables);
-
-            if (_view != null)
-            {
-                _view.OnCloseClicked
-                    .Subscribe(this, static (_, self) => self.OnBackOrCloseClicked())
-                    .AddTo(_disposables);
-            }
         }
 
-        public void Show(uint weaponId = 0)
+        public void Show(uint weaponId)
         {
-            if (_view == null) return;
-
-            bool wasVisible = IsVisible;
-            _view.Show();
-            if (!wasVisible)
-            {
-                _sessionNavigationService.PushSession(this);
-            }
-
-            if (weaponId != 0)
-            {
-                ShowWeapon(weaponId);
-            }
-            else if (_gridPresenter != null)
-            {
-                ShowGrid();
-            }
-            else
-            {
-                uint defaultId = ResolveDefaultWeaponId();
-                if (defaultId != 0)
-                {
-                    ShowWeapon(defaultId);
-                }
-            }
-        }
-
-        public void ShowGrid()
-        {
-            if (_view == null) return;
-
-            bool wasVisible = IsVisible;
-            _view.Show();
-            if (!wasVisible)
-            {
-                _sessionNavigationService.PushSession(this);
-            }
-            _view.HideDetail();
-            _view.ApplyDefaultTheme();
-            _gridPresenter?.Show();
-        }
-
-        public void Hide()
-        {
-            _gridPresenter?.Hide();
-            if (_view != null)
-            {
-                _view.HideDetail();
-                _view.Hide();
-            }
-        }
-
-        public void Toggle(uint weaponId = 0)
-        {
-            if (IsVisible) OnBackOrCloseClicked();
-            else Show(weaponId);
-        }
-
-        public void ShowWeapon(uint weaponId)
-        {
-            if (_view == null || _weaponDatabase == null) return;
+            if (_view == null || _weaponDatabase == null || weaponId == 0) return;
 
             SO_WeaponData weaponData = _weaponDatabase.Get(weaponId);
             if (weaponData == null) return;
 
+            bool wasDetailVisible = _view.IsDetailVisible;
             _currentWeaponId = weaponId;
 
-            _gridPresenter?.Hide();
             _view.ShowDetail();
+            if (!wasDetailVisible)
+            {
+                _sessionNavigationService.PushSession(this);
+            }
 
             bool isUnlocked = IsWeaponUnlocked(weaponId);
             int numbering = GetWeaponNumbering(weaponId);
@@ -175,44 +107,13 @@ namespace ElementalBlacksmithStory.UI
 
         public bool OnBack()
         {
-            if (_view != null && _view.IsDetailVisible && _gridPresenter != null)
+            if (_view != null)
             {
-                ShowGrid();
-                return false;
+                _view.HideDetail();
+                _view.ApplyDefaultTheme();
             }
-
-            Hide();
+            _onClosed.OnNext(Unit.Default);
             return true;
-        }
-
-        private void OnBackOrCloseClicked()
-        {
-            if (!_sessionNavigationService.TryPopSession())
-            {
-                OnBack();
-            }
-        }
-
-        private uint ResolveDefaultWeaponId()
-        {
-            if (_forgeManager != null && _forgeManager.CurrentWeapon != null && _forgeManager.CurrentWeapon.WeaponId != 0)
-            {
-                return _forgeManager.CurrentWeapon.WeaponId;
-            }
-
-            if (_weaponDatabase != null && _weaponDatabase.Items != null)
-            {
-                var items = _weaponDatabase.Items;
-                for (int i = 0; i < items.Count; i++)
-                {
-                    if (items[i] != null)
-                    {
-                        return items[i].Id;
-                    }
-                }
-            }
-
-            return 0u;
         }
 
         private int GetWeaponNumbering(uint weaponId)
@@ -278,6 +179,7 @@ namespace ElementalBlacksmithStory.UI
         public void Dispose()
         {
             _disposables.Dispose();
+            _onClosed.Dispose();
         }
     }
 }
