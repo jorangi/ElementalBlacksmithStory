@@ -205,7 +205,7 @@ namespace ElementalBlacksmithStory.UI
         {
             if (_inputtedRuneText != null)
             {
-                _inputtedRuneText.SetText(ZString.Format("재료 룬 {0} / {1}", currentCount, maxCount));
+                _inputtedRuneText.SetTextFormat("재료 룬 {0} / {1}", currentCount, maxCount);
             }
         }
         /// <summary>

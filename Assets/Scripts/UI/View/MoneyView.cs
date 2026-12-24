@@ -34,13 +34,13 @@ namespace ElementalBlacksmithStory.UI
                 double t = Mathf.Clamp01(elapsed / duration);
 
                 _currentMoney = (ulong)(startMoney + (endMoney - startMoney) * t);
-                _moneyText.SetText(ZString.Format("<sprite name=\"CoinSack\"> {0}", CurrencyFormatHelper.FormatGold(_currentMoney)));
+                _moneyText.SetText(CurrencyFormatHelper.FormatGoldWithIcon(_currentMoney, CurrencyFormatHelper.COMPACT_COIN_ICON_PREFIX));
 
                 await UniTask.Yield(PlayerLoopTiming.Update, token);
             }
 
             _currentMoney = targetMoney;
-            _moneyText.SetText(ZString.Format("<sprite name=\"CoinSack\"> {0}", CurrencyFormatHelper.FormatGold(_currentMoney)));
+            _moneyText.SetText(CurrencyFormatHelper.FormatGoldWithIcon(_currentMoney, CurrencyFormatHelper.COMPACT_COIN_ICON_PREFIX));
         }
 
         private void OnDestroy()

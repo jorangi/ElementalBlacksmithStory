@@ -14,7 +14,7 @@ using VContainer;
 using VContainer.Unity;
 namespace ElementalBlacksmithStory.UI
 {
-    public class RuneEquipPresenter : IDisposable, IRuneUIState
+    public class RuneEquipPresenter : IDisposable, IRuneUIState, ISession
     {
         private readonly CompositeDisposable _weaponDisposable = new();
         private readonly CompositeDisposable _disposables = new();
@@ -25,14 +25,21 @@ namespace ElementalBlacksmithStory.UI
         private readonly WeaponSpriteLoader _weaponspriteLoader;
         private readonly RuneSpriteLoader _runeSpriteLoader;
         private readonly RuneInventoryPresenter _runeInventoryPresenter;
+        private readonly InventoryPresenter _inventoryPresenter;
+        private readonly ItemSelectInventoryStrategy _weaponSelectStrategy;
         private readonly RuneService _runeService;
         private readonly ForgeManager _forgeManager;
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
         [SerializeField] private readonly uint[] runes = new uint[3];
         private readonly uint[] _originalRunes = new uint[3];
         private readonly Dictionary<uint, SO_DialogueData> _dialogueCache = new();
+        private readonly Dictionary<string, DialogueValue> _dialogueParams = new(4);
         private SO_NPCData _npcData;
         private readonly CancellationTokenSource _cts = new();
+        private readonly SessionNavigationService _sessionNavigationService;
+
+        public SessionType SessionType => SessionType.RuneEquip;
+        public bool CanGoBack => true;
 
         [Inject]
         public RuneEquipPresenter(
@@ -42,8 +49,10 @@ namespace ElementalBlacksmithStory.UI
             WeaponSpriteLoader weaponspriteLoader,
             RuneSpriteLoader runeSpriteLoader,
             IPublisher<PlaySoundEvent> soundPublisher,
+            SessionNavigationService sessionNavigationService,
             RuneService runeService = null,
-            ForgeManager forgeManager = null
+            ForgeManager forgeManager = null,
+            InventoryPresenter inventoryPresenter = null
         )
         {
             _uiBackPanelPresenter = uiBackPanelPresenter;
@@ -54,6 +63,12 @@ namespace ElementalBlacksmithStory.UI
             _runeService = runeService;
             _forgeManager = forgeManager;
             _soundPublisher = soundPublisher;
+            _inventoryPresenter = inventoryPresenter;
+            _sessionNavigationService = sessionNavigationService;
+            _weaponSelectStrategy = new ItemSelectInventoryStrategy(
+                OnItemSelectedFromInventory,
+                InventoryTabMask.Equipment,
+                "변경");
 
             for (int i = 0; i < runes.Length; i++)
             {
@@ -61,6 +76,7 @@ namespace ElementalBlacksmithStory.UI
                 _runeEquipView.OnRuneSlotButtonAsObservable(index)
                     .Subscribe((this, index), static (_, state) =>
                     {
+                        if (state.index >= state.Item1.ActiveSocketCount) return;
                         state.Item1.selectedSocketIndex = state.index;
                         state.Item1._runeEquipView.SelectSocket(state.index);
                     })
@@ -70,13 +86,14 @@ namespace ElementalBlacksmithStory.UI
                     .Subscribe((this, index), static (_, state) => state.Item1.UnequipRune(state.index))
                     .AddTo(_disposables);
             }
-            _runeEquipView.SelectSocket(0);
+            selectedSocketIndex = -1;
+            _runeEquipView.SelectSocket(-1);
 
             _runeEquipView.OnCancelButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
                     self.CancelDraftRunes();
-                    self.Hide();
+                    self.CloseSession();
                 })
                 .AddTo(_disposables);
 
@@ -91,9 +108,22 @@ namespace ElementalBlacksmithStory.UI
             _runeEquipView.OnChangeWeaponButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
+                    self._inventoryPresenter?.Show(self._weaponSelectStrategy);
                 })
                 .AddTo(_disposables);
         }
+
+        private void OnItemSelectedFromInventory(IIdentifiable item)
+        {
+            if (item is Weapon weapon)
+            {
+                SetWeapon(weapon);
+            }
+        }
+        private int ActiveSocketCount => _currentWeapon != null
+            ? Mathf.Clamp(_currentWeapon.ActiveRuneSlotCount, 0, runes.Length)
+            : 0;
+
         public void SetWeapon(Weapon weapon)
         {
             this._currentWeapon = weapon;
@@ -101,11 +131,21 @@ namespace ElementalBlacksmithStory.UI
             _weaponDisposable.Clear();
             if (_currentWeapon != null)
             {
-                _runeEquipView.SetSocketCount(_currentWeapon.RuneSlot);
+                int activeCount = ActiveSocketCount;
+                _runeEquipView.SetSocketCount(activeCount);
+                SelectDefaultSocket(activeCount);
                 UpdateWeaponViewAsync(_currentWeapon).Forget();
 
-                _currentWeapon.OnRuneSlotChanged.Subscribe(this, static (e, self) => self._runeEquipView.SetSocketCount(e))
-                                            .AddTo(_weaponDisposable);
+                _currentWeapon.OnRuneSlotChanged.Subscribe(this, static (e, self) =>
+                {
+                    int clamped = Mathf.Clamp(e, 0, self.runes.Length);
+                    self._runeEquipView.SetSocketCount(clamped);
+                    if (self.selectedSocketIndex < 0 || self.selectedSocketIndex >= clamped)
+                    {
+                        self.SelectDefaultSocket(clamped);
+                    }
+                    self.RefreshRuneSpritesAsync().Forget();
+                }).AddTo(_weaponDisposable);
 
                 _currentWeapon.OnRuneChanged.Subscribe(this, static (e, self) => self.RuneChanged(e.socketIndex, e.rune).Forget())
                                             .AddTo(_weaponDisposable);
@@ -113,11 +153,17 @@ namespace ElementalBlacksmithStory.UI
                 SyncRunesFromWeapon();
             }
         }
+
+        private void SelectDefaultSocket(int activeCount)
+        {
+            selectedSocketIndex = activeCount > 0 ? 0 : -1;
+            _runeEquipView.SelectSocket(selectedSocketIndex);
+        }
         private async UniTaskVoid UpdateWeaponViewAsync(Weapon weapon)
         {
             if (weapon == null || weapon.Data == null) return;
             Sprite sprite = await _weaponspriteLoader.GetSprite(weapon.WeaponId);
-            _runeEquipView.SetWeapon(sprite, weapon.Data.weaponName);
+            _runeEquipView.SetWeapon(sprite, weapon.DisplayName);
             _runeEquipView.SetWeaponAttribute(ElementTypeHelper.FormatAttributes(weapon.Data.elementTypes));
         }
         public void Show()
@@ -130,11 +176,21 @@ namespace ElementalBlacksmithStory.UI
             {
                 SyncRunesFromWeapon();
             }
-
+            _sessionNavigationService.PushSession(this);
             _uiBackPanelPresenter.Show();
             _runeEquipView.Show().Forget();
             _runeInventoryPresenter.SetRuneUIState(this);
             PublishDialogue(DialogueType.Open);
+        }
+        /// <summary>
+        /// 세션 기록을 되돌리며 창을 닫습니다. 되돌릴 세션이 없으면 창만 닫습니다.
+        /// </summary>
+        private void CloseSession()
+        {
+            if (!_sessionNavigationService.TryPopSession())
+            {
+                Hide();
+            }
         }
         public void Hide()
         {
@@ -158,13 +214,13 @@ namespace ElementalBlacksmithStory.UI
 
         private uint GetOriginalRuneId(int socketIndex)
         {
-            if (_currentWeapon == null || socketIndex < 0 || socketIndex >= _currentWeapon.RuneSlot)
+            if (_currentWeapon == null || socketIndex < 0 || socketIndex >= ActiveSocketCount)
             {
                 return 0;
             }
 
             Rune rune = _currentWeapon.GetRune(socketIndex);
-            return (rune != null && rune.Data != null) ? rune.Id : 0;
+            return (rune != null && rune.Data != null) ? rune.ItemId : 0;
         }
         /// <summary>
         /// 룬 스프라이트 갱신 함수
@@ -213,7 +269,7 @@ namespace ElementalBlacksmithStory.UI
         /// <returns></returns>
         public async UniTask ChangeRune(uint runeId)
         {
-            if (selectedSocketIndex < 0 || selectedSocketIndex >= runes.Length) return;
+            if (_currentWeapon == null || selectedSocketIndex < 0 || selectedSocketIndex >= ActiveSocketCount) return;
 
             runes[selectedSocketIndex] = runeId;
             _runeInventoryPresenter.SyncDraftRunes(runes, _originalRunes);
@@ -228,7 +284,7 @@ namespace ElementalBlacksmithStory.UI
         /// <param name="socketIndex"></param>
         public void UnequipRune(int socketIndex)
         {
-            if (socketIndex < 0 || socketIndex >= runes.Length) return;
+            if (_currentWeapon == null || socketIndex < 0 || socketIndex >= ActiveSocketCount) return;
 
             uint currentRune = runes[socketIndex];
             if (currentRune == 0) return;
@@ -251,8 +307,7 @@ namespace ElementalBlacksmithStory.UI
         {
             _runeInventoryPresenter.ClearDraft();
             SyncRunesFromWeapon();
-            selectedSocketIndex = 0;
-            _runeEquipView.SelectSocket(0);
+            SelectDefaultSocket(ActiveSocketCount);
         }
 
         /// <summary>
@@ -272,7 +327,7 @@ namespace ElementalBlacksmithStory.UI
                     }
                     else if (result == ApplyRuneResult.NoChanges)
                     {
-                        Hide();
+                        CloseSession();
                     }
                     return;
                 }
@@ -281,9 +336,8 @@ namespace ElementalBlacksmithStory.UI
 
             _runeInventoryPresenter.ClearDraft();
             SyncRunesFromWeapon();
-            selectedSocketIndex = 0;
-            _runeEquipView.SelectSocket(0);
-            Hide();
+            SelectDefaultSocket(ActiveSocketCount);
+            CloseSession();
         }
 
         private enum DialogueType : uint
@@ -296,7 +350,7 @@ namespace ElementalBlacksmithStory.UI
 
         private void PublishDialogue(DialogueType type)
         {
-            Dictionary<string, object> parameters = null;
+            IReadOnlyDictionary<string, DialogueValue> parameters = null;
 
             switch (type)
             {
@@ -309,11 +363,10 @@ namespace ElementalBlacksmithStory.UI
                             SetDialogueByIdAsync((uint)DialogueType.Open, ct: _cts.Token).Forget();
                             return;
                         }
-                        parameters = new Dictionary<string, object>
-                        {
-                            { "cost", cost },
-                            { "costText", CurrencyFormatHelper.FormatKoreanUnit(cost) }
-                        };
+                        _dialogueParams.Clear();
+                        _dialogueParams["cost"] = cost;
+                        _dialogueParams["costText"] = CurrencyFormatHelper.FormatKoreanUnit(cost);
+                        parameters = _dialogueParams;
                     }
                     else
                     {
@@ -347,7 +400,7 @@ namespace ElementalBlacksmithStory.UI
         /// <summary>
         /// 대사 ID로 SO_DialogueData를 로드하고 조건문, 플레이스홀더, 한국어 조사를 파싱하여 출력합니다.
         /// </summary>
-        public async UniTask SetDialogueByIdAsync(uint dialogueId, IReadOnlyDictionary<string, object> parameters = null, int lineIndex = 0, CancellationToken ct = default)
+        public async UniTask SetDialogueByIdAsync(uint dialogueId, IReadOnlyDictionary<string, DialogueValue> parameters = null, int lineIndex = 0, CancellationToken ct = default)
         {
             try
             {
@@ -400,6 +453,12 @@ namespace ElementalBlacksmithStory.UI
             _disposables.Dispose();
             _weaponDisposable.Dispose();
             GC.SuppressFinalize(this);
+        }
+
+        public bool OnBack()
+        {
+            Hide();
+            return true;
         }
     }
 }

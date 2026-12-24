@@ -37,6 +37,7 @@ namespace ElementalBlacksmithStory.Core
         private readonly SO_RuneDatabase _runeDatabase;
         private readonly RuneInventory _runeInventory;
         private readonly SO_EnhanceSettings _enhanceSettings;
+        private readonly IPublisher<AcquireItemEvent> _acquireItemPublisher;
         public RuneInventory RuneInventory => _runeInventory;
 
         [Inject]
@@ -44,13 +45,15 @@ namespace ElementalBlacksmithStory.Core
             PlayerData playerData,
             SO_RuneDatabase runeDatabase,
             RuneInventory runeInventory,
-            SO_EnhanceSettings enhanceSettings = null
+            SO_EnhanceSettings enhanceSettings = null,
+            IPublisher<AcquireItemEvent> acquireItemPublisher = null
             )
         {
             this.playerData = playerData;
             _runeDatabase = runeDatabase;
             _runeInventory = runeInventory;
             _enhanceSettings = enhanceSettings;
+            _acquireItemPublisher = acquireItemPublisher;
         }
 
         public SO_RuneData GetRuneData(uint id)
@@ -268,6 +271,7 @@ namespace ElementalBlacksmithStory.Core
                 return false;
             }
 
+            bool equippedAnyRune = false;
             for (int i = 0; i < totalSlots; i++)
             {
                 uint newRuneId = runeIds[i];
@@ -303,6 +307,7 @@ namespace ElementalBlacksmithStory.Core
                     {
                         Rune rune = new(runeData);
                         weapon.EquipRune(rune, i, out Rune unequippedRune);
+                        equippedAnyRune = true;
 
                         _runeInventory?.Get(runeData, 1);
 
@@ -311,6 +316,22 @@ namespace ElementalBlacksmithStory.Core
                             _runeInventory?.Add(unequippedRune.Data, 1);
                         }
                     }
+                }
+            }
+
+            if (equippedAnyRune && !weapon.IsOwned)
+            {
+                weapon.PromoteToOwned();
+                if (_acquireItemPublisher != null)
+                {
+                    _acquireItemPublisher.Publish(new AcquireItemEvent(
+                        weapon: weapon,
+                        sender: "RuneService",
+                        reason: "Rune_FirstEquip"));
+                }
+                else
+                {
+                    playerData?.EquipmentInventory?.Add(weapon);
                 }
             }
 

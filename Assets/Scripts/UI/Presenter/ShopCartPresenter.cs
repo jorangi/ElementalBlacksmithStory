@@ -35,9 +35,13 @@ namespace ElementalBlacksmithStory.UI
         public bool IsSellMode => _isSellMode;
 
         private readonly Dictionary<uint, (ShopCartItemView view, IShopItem item, uint ea)> _cartItems = new();
-        private readonly Dictionary<ShopCartItemView, CompositeDisposable> _itemDisposables = new();
+        private readonly Dictionary<string, DialogueValue> _dialogueParams = new(16);
         private readonly CompositeDisposable _disposables = new();
         private readonly Subject<Unit> _onCartChanged = new();
+
+        private const int CachedItemKeyCount = 16;
+        private static readonly string[] ItemNameKeys = CreateItemNameKeys(CachedItemKeyCount);
+        private static readonly string[] CartItemNameKeys = CreateCartItemNameKeys(CachedItemKeyCount);
 
         public Observable<Unit> OnCartChanged => _onCartChanged;
         public bool ContainsCartItem(uint itemId) => _cartItems.ContainsKey(itemId);
@@ -157,6 +161,27 @@ namespace ElementalBlacksmithStory.UI
                 .Subscribe(this, static (_, self) =>
                 {
                     self.ClearCart(isPurchased: false);
+                })
+                .AddTo(_disposables);
+
+            _view.OnItemLongPressed
+                .Subscribe(this, static (itemId, self) =>
+                {
+                    if (self._cartItems.TryGetValue(itemId, out var entry))
+                    {
+                        self.RemoveItem(itemId, entry.ea);
+                    }
+                })
+                .AddTo(_disposables);
+
+            _view.OnItemClicked
+                .ThrottleFirst(TimeSpan.FromMilliseconds(200))
+                .Subscribe(this, static (itemId, self) =>
+                {
+                    if (self._cartItems.TryGetValue(itemId, out var entry))
+                    {
+                        self.OpenAmountModal(entry.item).Forget();
+                    }
                 })
                 .AddTo(_disposables);
         }
@@ -405,7 +430,9 @@ namespace ElementalBlacksmithStory.UI
             }
             else
             {
-                return GetMaxAffordableAmount(_modalItemId, _modalUnitPrice);
+                uint maxByMoney = GetMaxAffordableAmount(_modalItemId, _modalUnitPrice);
+                uint stock = _currentModalItem.Count;
+                return stock < maxByMoney ? stock : maxByMoney;
             }
         }
 
@@ -448,6 +475,10 @@ namespace ElementalBlacksmithStory.UI
             _selectShopAmountView.SetPocketEA(pocketEA);
 
             uint maxAffordable = GetModalMaxAmount();
+            if (_modalAmount > maxAffordable)
+            {
+                _modalAmount = maxAffordable;
+            }
             if (_isSellMode)
             {
                 _selectShopAmountView.SetPurchaseButtonText("판매");
@@ -457,7 +488,8 @@ namespace ElementalBlacksmithStory.UI
                 _selectShopAmountView.SetPurchaseButtonText("구매");
             }
 
-            _selectShopAmountView.SetData(sprite, itemName, _modalUnitPrice, _modalAmount, maxAffordable);
+            uint stockCount = _isSellMode ? 0u : item.Count;
+            _selectShopAmountView.SetData(sprite, itemName, item.Description, _modalUnitPrice, _modalAmount, maxAffordable, stockCount);
             UpdateModalPriceAndWallet();
         }
 
@@ -492,6 +524,18 @@ namespace ElementalBlacksmithStory.UI
                     return;
                 }
             }
+            else if (item.Count > 0)
+            {
+                uint currentCartEA = _cartItems.TryGetValue(item.Id, out var cur) ? cur.ea : 0;
+                if (currentCartEA >= item.Count)
+                {
+                    return;
+                }
+                if (currentCartEA + ea > item.Count)
+                {
+                    ea = item.Count - currentCartEA;
+                }
+            }
 
             _view.gameObject.SetActive(true);
 
@@ -513,26 +557,10 @@ namespace ElementalBlacksmithStory.UI
 
             Sprite sprite = await GetItemSpriteAsync(item.ItemId);
 
-            var newItem = _view.Create(item.Id, ea, sprite);
+            var newItem = _view.Rent(item.Id, ea, sprite);
             _cartItems.Add(item.Id, (newItem, item, ea));
             PublishCartDialogue();
             _onCartChanged.OnNext(Unit.Default);
-
-            CompositeDisposable d = new();
-            newItem.OnLongPressAsObservable()
-                .Subscribe((this, item), static (_, state) =>
-                {
-                    state.Item1.RemoveItem(state.item.Id, state.Item1._cartItems[state.item.Id].ea);
-                }).AddTo(d);
-
-            newItem.OnClickAsObservable()
-                .ThrottleFirst(TimeSpan.FromMilliseconds(200))
-                .Subscribe((this, item), static (_, state) =>
-                {
-                    state.Item1.OpenAmountModal(state.item).Forget();
-                }).AddTo(d);
-
-            _itemDisposables[newItem] = d;
         }
 
         private async UniTask<Sprite> GetItemSpriteAsync(uint spriteId)
@@ -566,17 +594,8 @@ namespace ElementalBlacksmithStory.UI
                 else
                 {
                     var itemView = entry.view;
-                    if (_itemDisposables.TryGetValue(itemView, out var d))
-                    {
-                        d.Dispose();
-                        _itemDisposables.Remove(itemView);
-                    }
-
                     _cartItems.Remove(itemId);
-                    if (itemView != null && itemView.gameObject != null)
-                    {
-                        UnityEngine.Object.Destroy(itemView.gameObject);
-                    }
+                    _view.Return(itemView);
                 }
                 PublishCartDialogue();
                 _onCartChanged.OnNext(Unit.Default);
@@ -595,18 +614,9 @@ namespace ElementalBlacksmithStory.UI
         /// <param name="publishDialogue">대사 발행 여부</param>
         public void ClearCart(bool isPurchased = false, bool publishDialogue = true)
         {
-            foreach (var d in _itemDisposables.Values)
-            {
-                d.Dispose();
-            }
-            _itemDisposables.Clear();
-
             foreach (var entry in _cartItems.Values)
             {
-                if (entry.view != null && entry.view.gameObject != null)
-                {
-                    UnityEngine.Object.Destroy(entry.view.gameObject);
-                }
+                _view.Return(entry.view);
             }
             _cartItems.Clear();
 
@@ -638,11 +648,11 @@ namespace ElementalBlacksmithStory.UI
             uint dialogueId = _isSellMode ? _shopData.SellDialogueId : _shopData.BuyDialogueId;
             if (dialogueId == 0) return;
 
-            var parameters = new Dictionary<string, object>();
+            _dialogueParams.Clear();
 
             uint itemCount = (uint)_cartItems.Count;
-            parameters["itemCount"] = itemCount;
-            parameters["_cartItems.Count"] = itemCount;
+            _dialogueParams["itemCount"] = itemCount;
+            _dialogueParams["_cartItems.Count"] = itemCount;
 
             uint totalAmount = 0;
             ulong totalCost = 0;
@@ -654,29 +664,58 @@ namespace ElementalBlacksmithStory.UI
                 totalCost += entry.item.Value * (ulong)entry.ea;
 
                 string itemName = entry.item.Name;
-                parameters[$"item{index + 1}"] = itemName;
-                parameters[$"_cartItems[{index}].item.Name"] = itemName;
+                _dialogueParams[GetItemNameKey(index)] = itemName;
+                _dialogueParams[GetCartItemNameKey(index)] = itemName;
                 index++;
             }
 
             string formattedCost = ZString.Format("{0} 골드", CurrencyFormatHelper.FormatKoreanUnit(totalCost));
-            parameters["totalAmount"] = totalAmount;
-            parameters["totalCost"] = formattedCost;
-            parameters["totalPrice"] = formattedCost;
-            parameters["isSellMode"] = _isSellMode;
+            _dialogueParams["totalAmount"] = totalAmount;
+            _dialogueParams["totalCost"] = formattedCost;
+            _dialogueParams["totalPrice"] = formattedCost;
+            _dialogueParams["isSellMode"] = _isSellMode;
 
-            _shopDialoguePublisher.Publish(new StartShopDialogueEvent(dialogueId, parameters));
+            _shopDialoguePublisher.Publish(new StartShopDialogueEvent(dialogueId, _dialogueParams));
+        }
+
+        private static string[] CreateItemNameKeys(int count)
+        {
+            var keys = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                keys[i] = ZString.Format("item{0}", i + 1);
+            }
+            return keys;
+        }
+
+        private static string[] CreateCartItemNameKeys(int count)
+        {
+            var keys = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                keys[i] = ZString.Format("_cartItems[{0}].item.Name", i);
+            }
+            return keys;
+        }
+
+        private static string GetItemNameKey(int index)
+        {
+            return (uint)index < (uint)ItemNameKeys.Length
+                ? ItemNameKeys[index]
+                : ZString.Format("item{0}", index + 1);
+        }
+
+        private static string GetCartItemNameKey(int index)
+        {
+            return (uint)index < (uint)CartItemNameKeys.Length
+                ? CartItemNameKeys[index]
+                : ZString.Format("_cartItems[{0}].item.Name", index);
         }
 
         public void Dispose()
         {
             _onCartChanged.Dispose();
             _disposables.Dispose();
-            foreach (var d in _itemDisposables.Values)
-            {
-                d.Dispose();
-            }
-            _itemDisposables.Clear();
         }
     }
 }

@@ -21,6 +21,11 @@ namespace ElementalBlacksmithStory.Data
         public string Name { get; }
 
         /// <summary>
+        /// 화면에 표시될 아이템 설명
+        /// </summary>
+        public string Description { get; }
+
+        /// <summary>
         /// 스프라이트 아틀라스 로드에 사용되는 원본 데이터 ID
         /// </summary>
         public uint ItemId { get; }

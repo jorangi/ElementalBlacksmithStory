@@ -28,16 +28,16 @@ namespace ElementalBlacksmithStory.UI
         {
             if (chance < 0f)
             {
-                chanceText.SetText(
-                    ZString.Format("??% <size=\"40%\">(-{0} <sprite name=\"CoinSack\">)</size>",
-                    CurrencyFormatHelper.FormatKoreanUnit(cost)));
+                chanceText.SetTextFormat(
+                    "??% <size=\"40%\">(-{0} <sprite name=\"CoinSack\">)</size>",
+                    CurrencyFormatHelper.FormatKoreanUnit(cost));
                 return;
             }
 
-            chanceText.SetText(
-                ZString.Format("{0:F2}% <size=\"40%\">(-{1} <sprite name=\"CoinSack\">)</size>",
+            chanceText.SetTextFormat(
+                "{0:F2}% <size=\"40%\">(-{1} <sprite name=\"CoinSack\">)</size>",
                 chance * 100.0f,
-                CurrencyFormatHelper.FormatKoreanUnit(cost)));
+                CurrencyFormatHelper.FormatKoreanUnit(cost));
         }
 
         private const float ANIM_DURATION = 0.25f;

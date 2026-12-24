@@ -14,7 +14,7 @@ namespace ElementalBlacksmithStory.UI
     /// <summary>
     /// 무기 도감 목록 페이지
     /// </summary>
-    public class WeaponCodexGridPresenter : IDisposable, ISession
+    public class WeaponCodexGridPresenter : IDisposable, ISession, IVirtualScrollAdapter
     {
         private readonly WeaponCodexGridView _view;
         private readonly WeaponCodexDetailView _codexView;
@@ -27,12 +27,17 @@ namespace ElementalBlacksmithStory.UI
         private readonly WeaponSpriteLoader _spriteLoader;
         private readonly SessionNavigationService _sessionNavigationService;
 
-        private readonly List<CodexGridSlotEntry> _entryBuffer = new(80);
+        private readonly List<SO_WeaponData> _weapons = new(80);
+        private readonly List<WeaponCodexGridSlotView> _slotViews = new(40);
+        private readonly List<int> _slotBindVersions = new(40);
         private readonly CompositeDisposable _disposables = new();
+
+        private uint _currentAnvilWeaponId;
 
         public bool IsVisible => _codexView != null && _codexView.IsVisible;
         public SessionType SessionType => SessionType.Codex;
         public bool CanGoBack => true;
+        public int ItemCount => _weapons.Count;
 
         [Inject]
         public WeaponCodexGridPresenter(
@@ -59,13 +64,6 @@ namespace ElementalBlacksmithStory.UI
             _spriteLoader = spriteLoader;
             _sessionNavigationService = sessionNavigationService;
 
-            if (_view != null)
-            {
-                _view.OnSlotClicked
-                    .Subscribe(this, static (weaponId, self) => self.OpenDetail(weaponId))
-                    .AddTo(_disposables);
-            }
-
             if (_detailPresenter != null)
             {
                 _detailPresenter.OnClosed
@@ -89,7 +87,7 @@ namespace ElementalBlacksmithStory.UI
             _codexView.HideDetail();
             _codexView.ApplyDefaultTheme();
             _view.Show();
-            Refresh();
+            Refresh(resetScroll: !wasVisible);
 
             if (!wasVisible)
             {
@@ -129,7 +127,7 @@ namespace ElementalBlacksmithStory.UI
             if (_view == null || !IsVisible) return;
 
             _view.Show();
-            Refresh();
+            Refresh(resetScroll: false);
         }
 
         private void OnBackOrCloseClicked()
@@ -140,22 +138,16 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        public void Refresh()
+        public void Refresh(bool resetScroll = false)
         {
             if (_view == null || _weaponDatabase == null || _weaponDatabase.Items == null) return;
 
-            RefreshAsync(_view.destroyCancellationToken).Forget();
-        }
-
-        private async UniTaskVoid RefreshAsync(CancellationToken ct)
-        {
             var items = _weaponDatabase.Items;
-            uint currentAnvilWeaponId = _forgeManager != null && _forgeManager.CurrentWeapon != null
+            _currentAnvilWeaponId = _forgeManager != null && _forgeManager.CurrentWeapon != null
                 ? _forgeManager.CurrentWeapon.WeaponId
                 : 0u;
 
-            _entryBuffer.Clear();
-            int numbering = 0;
+            _weapons.Clear();
             int unlockedCount = 0;
 
             for (int i = 0; i < items.Count; i++)
@@ -163,26 +155,85 @@ namespace ElementalBlacksmithStory.UI
                 SO_WeaponData weapon = items[i];
                 if (weapon == null) continue;
 
-                Sprite sprite = _spriteLoader != null
-                    ? await _spriteLoader.GetSprite(weapon.Id, ct)
-                    : null;
-
-                if (ct.IsCancellationRequested) return;
-
-                numbering++;
-                bool isUnlocked = IsWeaponUnlocked(weapon.Id, currentAnvilWeaponId);
-                if (isUnlocked)
+                _weapons.Add(weapon);
+                if (IsWeaponUnlocked(weapon.Id, _currentAnvilWeaponId))
                 {
                     unlockedCount++;
                 }
-
-                bool isSelected = currentAnvilWeaponId != 0 && weapon.Id == currentAnvilWeaponId;
-                CodexNodeRenderInfo nodeInfo = new CodexNodeRenderInfo(weapon, sprite, isUnlocked, isSelected);
-                _entryBuffer.Add(new CodexGridSlotEntry(nodeInfo, numbering));
             }
 
+            _view.SetProgress(unlockedCount, _weapons.Count);
             if (!_view.IsVisible) return;
-            _view.Render(_entryBuffer, unlockedCount, numbering);
+
+            _view.InitializeGrid(this);
+            _view.RefreshGrid(resetScroll);
+        }
+
+        public void OnSlotCreated(int slotIndex, GameObject slotObject)
+        {
+            var slot = slotObject != null ? slotObject.GetComponent<WeaponCodexGridSlotView>() : null;
+            if (slot != null)
+            {
+                slot.OnClicked
+                    .Subscribe(this, static (weaponId, self) => self.OpenDetail(weaponId))
+                    .AddTo(_disposables);
+            }
+
+            while (_slotViews.Count <= slotIndex)
+            {
+                _slotViews.Add(null);
+                _slotBindVersions.Add(0);
+            }
+
+            _slotViews[slotIndex] = slot;
+            _slotBindVersions[slotIndex] = 0;
+        }
+
+        public void OnSlotBind(int slotIndex, int dataIndex)
+        {
+            if ((uint)slotIndex >= (uint)_slotViews.Count || (uint)dataIndex >= (uint)_weapons.Count) return;
+
+            WeaponCodexGridSlotView slot = _slotViews[slotIndex];
+            if (slot == null) return;
+
+            SO_WeaponData weapon = _weapons[dataIndex];
+            int numbering = dataIndex + 1;
+            bool isUnlocked = IsWeaponUnlocked(weapon.Id, _currentAnvilWeaponId);
+            bool isSelected = _currentAnvilWeaponId != 0 && weapon.Id == _currentAnvilWeaponId;
+            int bindVersion = ++_slotBindVersions[slotIndex];
+
+            Sprite sprite = null;
+            bool cached = _spriteLoader == null || _spriteLoader.TryGetCachedSprite(weapon.Id, out sprite);
+
+            var nodeInfo = new CodexNodeRenderInfo(weapon, sprite, isUnlocked, isSelected);
+            slot.SetData(new CodexGridSlotEntry(nodeInfo, numbering));
+
+            if (!cached)
+            {
+                LoadMissingSpriteAsync(slotIndex, slot, weapon, numbering, isUnlocked, isSelected, bindVersion, _view.destroyCancellationToken).Forget();
+            }
+        }
+
+        private async UniTaskVoid LoadMissingSpriteAsync(
+            int slotIndex,
+            WeaponCodexGridSlotView slot,
+            SO_WeaponData weapon,
+            int numbering,
+            bool isUnlocked,
+            bool isSelected,
+            int bindVersion,
+            CancellationToken ct)
+        {
+            try
+            {
+                Sprite sprite = await _spriteLoader.GetSprite(weapon.Id, ct);
+                if (ct.IsCancellationRequested || slot == null) return;
+                if ((uint)slotIndex >= (uint)_slotBindVersions.Count || _slotBindVersions[slotIndex] != bindVersion) return;
+
+                var nodeInfo = new CodexNodeRenderInfo(weapon, sprite, isUnlocked, isSelected);
+                slot.SetData(new CodexGridSlotEntry(nodeInfo, numbering));
+            }
+            catch (OperationCanceledException) { }
         }
 
         private bool IsWeaponUnlocked(uint weaponId, uint currentAnvilWeaponId)
@@ -227,6 +278,8 @@ namespace ElementalBlacksmithStory.UI
 
         public void Dispose()
         {
+            _slotViews.Clear();
+            _slotBindVersions.Clear();
             _disposables.Dispose();
         }
     }

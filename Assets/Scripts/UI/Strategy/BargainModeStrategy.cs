@@ -38,13 +38,23 @@ namespace ElementalBlacksmithStory.UI.Strategy
         public bool IsBargainCard => true;
 
         /// <summary>
-        /// 해당 물품의 가격 대신 현재 거래 희망을 건 손님들의 수를 반환
+        /// 해당 물품에 제시된 최고 제안 가격을 반환
         /// </summary>
         public ulong GetPrice(IShopItem item)
         {
-            if (item == null) return 0;
+            if (item == null || _tradingPostService == null) return 0;
 
-            return GetCustomerCount(item);
+            var customers = _tradingPostService.GetBargainCustomers(item.Id);
+            ulong highestPrice = 0;
+            for (int i = 0; i < customers.Count; i++)
+            {
+                var customer = customers[i];
+                if (customer != null && customer.CurrentPrice > highestPrice)
+                {
+                    highestPrice = customer.CurrentPrice;
+                }
+            }
+            return highestPrice;
         }
 
         /// <summary>
@@ -76,10 +86,10 @@ namespace ElementalBlacksmithStory.UI.Strategy
         /// <summary>
         /// 특정 물품에 거래 희망을 건 손님 수 반환
         /// </summary>
-        private ulong GetCustomerCount(IShopItem item)
+        public int GetCustomerCount(IShopItem item)
         {
             if (item == null || _tradingPostService == null) return 0;
-            return (ulong)_tradingPostService.GetBargainCustomerCount(item.Id);
+            return _tradingPostService.GetBargainCustomerCount(item.Id);
         }
 
         public UniTask GetDisplayItemAsync(List<IShopItem> results, bool isSellMode, CancellationToken ct = default)

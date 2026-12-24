@@ -12,6 +12,7 @@ namespace ElementalBlacksmithStory.Data
         public uint Id => _baseData.Id;
         public uint SpriteId => _baseData.SpriteId;
         public string Name => _baseData.MercName;
+        public WeaponType WeaponType => _baseData.WeaponType;
 
         [Header("기본 데이터")]
         private readonly int _level = 1;
@@ -30,6 +31,11 @@ namespace ElementalBlacksmithStory.Data
 
         [Header("스킬 데이터")]
         private readonly List<SkillData> _skills = new();
+        public IReadOnlyList<SkillData> Skills => _skills;
+
+        [Header("특성 데이터")]
+        private readonly List<PerkSlotData> _perkSlots = new();
+        public IReadOnlyList<PerkSlotData> PerkSlots => _perkSlots;
 
         [Header("장비 데이터")]
         private Weapon _weapon;

@@ -48,6 +48,19 @@ namespace ElementalBlacksmithStory.Core
             _entries.Push(new SessionEntry(sessionType, canGoBack, session));
             UpdateCurrentSession();
         }
+        /// <summary>
+        /// 최상단 세션을 뒤로가기 처리 없이 새 세션으로 교체합니다. 이미 스스로 화면을 닫은 세션에서 다음 화면으로 이어질 때 사용합니다.
+        /// </summary>
+        public void ReplaceSession(ISession session)
+        {
+            if (session == null) return;
+            if (_entries.Count > 1)
+            {
+                _entries.Pop();
+            }
+            _entries.Push(new SessionEntry(session.SessionType, session.CanGoBack, session));
+            UpdateCurrentSession();
+        }
         public bool TryPopSession()
         {
             if (_entries.Count <= 1) return false;

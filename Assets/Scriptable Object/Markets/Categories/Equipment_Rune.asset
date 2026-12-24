@@ -17,6 +17,7 @@ MonoBehaviour:
   _icon: {fileID: 21300000, guid: dc011c081f186d242abc752a5a950775, type: 3}
   _minRandomPickCount: 1
   _maxRandomPickCount: 6
+  _acceptedItemCategories: 03000000
   _items:
   - itemId: 70001
     stock: 2

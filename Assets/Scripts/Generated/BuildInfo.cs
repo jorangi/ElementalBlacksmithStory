@@ -2,6 +2,6 @@ namespace ElementalBlacksmithStory.Core
 {
     public static class BuildInfo
     {
-        public const string BuildNumber = "91";
+        public const string BuildNumber = "92";
     }
 }

@@ -23,8 +23,11 @@ namespace ElementalBlacksmithStory.UI
         private readonly PlayerData _playerData;
         private readonly WeaponCodexGridPresenter _weaponCodexGridPresenter;
         private readonly InventoryPresenter _inventoryPresenter;
+        private readonly ItemSelectInventoryStrategy _inventoryStrategy;
         private readonly MaterialInventory _materialInventory;
         private readonly MaterialSpriteLoader _materialSpriteLoader;
+        private readonly SettingsService _settingsService;
+        private readonly RuneSellWarningPresenter _runeSellWarningPresenter;
         private ForgeMaterialDisplayData[] _materialBuffer = new ForgeMaterialDisplayData[3];
         private CancellationTokenSource _materialLoadCts;
 
@@ -38,7 +41,9 @@ namespace ElementalBlacksmithStory.UI
             WeaponCodexGridPresenter weaponCodexGridPresenter,
             InventoryPresenter inventoryPresenter,
             MaterialInventory materialInventory,
-            MaterialSpriteLoader materialSpriteLoader
+            MaterialSpriteLoader materialSpriteLoader,
+            SettingsService settingsService = null,
+            RuneSellWarningPresenter runeSellWarningPresenter = null
         )
         {
             _view = view;
@@ -48,8 +53,17 @@ namespace ElementalBlacksmithStory.UI
             _weaponDB = weaponDB;
             _weaponCodexGridPresenter = weaponCodexGridPresenter;
             _inventoryPresenter = inventoryPresenter;
+            _inventoryStrategy = new ItemSelectInventoryStrategy(
+                OnItemSelectedFromInventory,
+                InventoryTabMask.All,
+                "선택",
+                closeOnSelect: true,
+                canSelectPredicate: static item => item is Weapon || item is SO_WeaponData,
+                showStarterWeapons: true);
             _materialInventory = materialInventory;
             _materialSpriteLoader = materialSpriteLoader;
+            _settingsService = settingsService;
+            _runeSellWarningPresenter = runeSellWarningPresenter;
 
             _service.EnhanceInfo.Subscribe(
                 this, static (_, self) =>
@@ -61,8 +75,28 @@ namespace ElementalBlacksmithStory.UI
             _forgeManager.CurrentWeaponObservable.Subscribe(
                 this, static (weapon, self) =>
                 {
+                    self._runeSellWarningPresenter?.Hide();
+                    self.UpdateQuickSellButtonState(weapon);
                     self.RefreshRequiredMaterialsAsync(weapon).Forget();
                 }).AddTo(_disposables);
+
+            _playerData.EquipmentInventory.OnAddWeapon.Subscribe(
+                this, static (weapon, self) =>
+                {
+                    if (ReferenceEquals(weapon, self._forgeManager.CurrentWeapon))
+                    {
+                        self.UpdateQuickSellButtonState(weapon);
+                    }
+                }).AddTo(_disposables);
+
+            if (_runeSellWarningPresenter != null)
+            {
+                _runeSellWarningPresenter.OnConfirmSellAsObservable
+                    .Subscribe(this, static (_, self) =>
+                    {
+                        self._service.QuickSell();
+                    }).AddTo(_disposables);
+            }
 
             _materialInventory.OnItemCountChangedAsObservable.Subscribe(
                 this, static (changed, self) =>
@@ -73,10 +107,8 @@ namespace ElementalBlacksmithStory.UI
             weaponChangeSubscriber.Subscribe(e =>
             {
                 if (e.Weapon == null) return;
-                ulong price = _playerData.TryPeekLatestPrice(e.WeaponId, out var latestPrice)
-                    ? latestPrice
-                    : e.Weapon.BasePrice;
-                _view.SetQuickSellPriceAsync(price).Forget();
+                UpdateQuickSellButtonState(e.Weapon);
+                _view.SetQuickSellPriceAsync(_service.GetQuickSellPrice(e.Weapon)).Forget();
             }).AddTo(_disposables);
 
             _view.OnEnhanceButtonAsObservable()
@@ -99,12 +131,12 @@ namespace ElementalBlacksmithStory.UI
                 .ThrottleFirst(TimeSpan.FromMilliseconds(300))
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._service.QuickSell();
+                    self.HandleQuickSellClicked();
                 }).AddTo(_disposables);
             _view.OnInventoryButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._inventoryPresenter.Show();
+                    self._inventoryPresenter.Show(self._inventoryStrategy);
                 }).AddTo(_disposables);
             _view.OnRecipeTreeButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
@@ -112,17 +144,51 @@ namespace ElementalBlacksmithStory.UI
                     self._weaponCodexGridPresenter.Toggle();
                 }).AddTo(_disposables);
         }
+
+        private void UpdateQuickSellButtonState(Weapon weapon)
+        {
+            _view.SetQuickSellInteractable(weapon != null && weapon.IsOwned);
+        }
+
+        private void HandleQuickSellClicked()
+        {
+            Weapon currentWeapon = _forgeManager.CurrentWeapon;
+            if (currentWeapon == null || !currentWeapon.IsOwned) return;
+
+            bool shouldWarn = _settingsService == null || _settingsService.IsRuneSellWarningEnabled;
+            if (shouldWarn && currentWeapon.HasAnyRune() && _runeSellWarningPresenter != null && _runeSellWarningPresenter.CanShow)
+            {
+                string weaponName = !string.IsNullOrEmpty(currentWeapon.DisplayName)
+                    ? currentWeapon.DisplayName
+                    : (currentWeapon.Data != null ? currentWeapon.Data.weaponName : string.Empty);
+                _runeSellWarningPresenter.Show(weaponName);
+                return;
+            }
+
+            _service.QuickSell();
+        }
+
+        private void OnItemSelectedFromInventory(IIdentifiable item)
+        {
+            if (item is Weapon weapon)
+            {
+                _service.SelectWeapon(weapon);
+            }
+            else if (item is SO_WeaponData starterWeapon)
+            {
+                _service.SelectStarterWeapon(starterWeapon.Id);
+            }
+        }
         public void Start()
         {
+            UpdateQuickSellButtonState(_forgeManager.CurrentWeapon);
             _playerData.OnTradePriceChanged
                 .Prepend(_forgeManager.CurrentWeapon != null ? _forgeManager.CurrentWeapon.WeaponId : 0u)
                 .Subscribe(this, static (itemId, self) =>
                 {
-                    if (self._forgeManager.CurrentWeapon == null || self._forgeManager.CurrentWeapon.WeaponId != itemId) return;
-                    ulong price = self._playerData.TryPeekLatestPrice(itemId, out var latestPrice) ?
-                        latestPrice :
-                        self._forgeManager.CurrentWeapon.BasePrice;
-                    self._view.SetQuickSellPriceAsync(price).Forget();
+                    Weapon currentWeapon = self._forgeManager.CurrentWeapon;
+                    if (currentWeapon == null || currentWeapon.WeaponId != itemId) return;
+                    self._view.SetQuickSellPriceAsync(self._service.GetQuickSellPrice(currentWeapon)).Forget();
                 }).AddTo(_disposables);
         }
         public void SetEnhanceInfo(EnhanceInfoPayload info, ulong accumulatedCost)

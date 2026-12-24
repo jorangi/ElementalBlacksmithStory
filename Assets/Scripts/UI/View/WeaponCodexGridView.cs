@@ -1,10 +1,6 @@
-using System.Collections.Generic;
 using Cysharp.Text;
-using R3;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Pool;
-using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
 {
@@ -13,54 +9,21 @@ namespace ElementalBlacksmithStory.UI
     /// </summary>
     public class WeaponCodexGridView : MonoBehaviour
     {
-        [Header("페이지 및 풀링 참조")]
+        [Header("페이지 및 스크롤 참조")]
         [SerializeField] private GameObject pageRoot;
-        [SerializeField] private WeaponCodexGridSlotView slotPrefab;
-        [SerializeField] private Transform slotContainer;
+        [SerializeField] private VirtualizedScrollView scrollView;
         [SerializeField] private TMP_Text progressText;
-        [SerializeField] private ScrollRect scrollRect;
-
-        private readonly List<WeaponCodexGridSlotView> _activeSlots = new(80);
-        private IObjectPool<WeaponCodexGridSlotView> _slotPool;
-        private readonly Subject<uint> _onSlotClicked = new();
 
         public bool IsVisible => (pageRoot != null ? pageRoot : gameObject).activeSelf;
-        public Observable<uint> OnSlotClicked => _onSlotClicked;
 
-        private void Awake()
+        public void InitializeGrid(IVirtualScrollAdapter adapter)
         {
-            EnsurePool();
-        }
-
-        private void EnsurePool()
-        {
-            if (_slotPool != null) return;
-
-            _slotPool = new ObjectPool<WeaponCodexGridSlotView>(
-                createFunc: () =>
-                {
-                    Transform parent = slotContainer != null ? slotContainer : transform;
-                    WeaponCodexGridSlotView slot = Instantiate(slotPrefab, parent);
-                    slot.OnClicked
-                        .Subscribe(this, static (weaponId, self) => self._onSlotClicked.OnNext(weaponId))
-                        .AddTo(slot);
-                    return slot;
-                },
-                actionOnGet: slot =>
-                {
-                    if (slot != null) slot.gameObject.SetActive(true);
-                },
-                actionOnRelease: slot =>
-                {
-                    if (slot != null) slot.gameObject.SetActive(false);
-                },
-                actionOnDestroy: slot =>
-                {
-                    if (slot != null) Destroy(slot.gameObject);
-                },
-                defaultCapacity: 80,
-                maxSize: 120
-            );
+            if (scrollView == null)
+            {
+                Debug.LogError("[WeaponCodexGridView] scrollView가 null입니다.");
+                return;
+            }
+            scrollView.Initialize(adapter);
         }
 
         public void Show()
@@ -70,6 +33,8 @@ namespace ElementalBlacksmithStory.UI
             {
                 target.SetActive(true);
             }
+            if (scrollView != null)
+                scrollView.EnsureCapacity();
         }
 
         public void Hide()
@@ -81,77 +46,24 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        public void Render(
-            IReadOnlyList<CodexGridSlotEntry> entries,
-            int unlockedCount,
-            int totalCount)
+        public void SetProgress(int unlockedCount, int totalCount)
         {
-            EnsurePool();
-
             if (progressText != null)
             {
-                progressText.SetText(ZString.Format("{0} / {1}", unlockedCount, totalCount));
-            }
-
-            if (slotPrefab == null || entries == null) return;
-
-            int targetCount = entries.Count;
-
-            // 넘버링 순서를 유지한 채 부족한 슬롯만 풀에서 추가하고 초과 슬롯만 반환
-            while (_activeSlots.Count < targetCount)
-            {
-                WeaponCodexGridSlotView slot = _slotPool.Get();
-                slot.transform.SetAsLastSibling();
-                _activeSlots.Add(slot);
-            }
-
-            while (_activeSlots.Count > targetCount)
-            {
-                int lastIndex = _activeSlots.Count - 1;
-                WeaponCodexGridSlotView removed = _activeSlots[lastIndex];
-                _activeSlots.RemoveAt(lastIndex);
-                if (removed != null)
-                {
-                    _slotPool.Release(removed);
-                }
-            }
-
-            for (int i = 0; i < targetCount; i++)
-            {
-                WeaponCodexGridSlotView slot = _activeSlots[i];
-                if (slot != null)
-                {
-                    slot.SetData(entries[i]);
-                }
+                progressText.SetTextFormat("{0} / {1}", unlockedCount, totalCount);
             }
         }
 
-        public void ResetScrollPosition()
+        public void RefreshGrid(bool resetScroll = false)
         {
-            if (scrollRect != null)
-            {
-                scrollRect.verticalNormalizedPosition = 1f;
-            }
+            if (scrollView != null)
+                scrollView.Refresh(resetScroll);
         }
 
         public void Clear()
         {
-            if (_slotPool != null)
-            {
-                for (int i = _activeSlots.Count - 1; i >= 0; i--)
-                {
-                    if (_activeSlots[i] != null)
-                    {
-                        _slotPool.Release(_activeSlots[i]);
-                    }
-                }
-            }
-            _activeSlots.Clear();
-        }
-
-        private void OnDestroy()
-        {
-            _onSlotClicked.Dispose();
+            if (scrollView != null)
+                scrollView.Clear();
         }
     }
 }

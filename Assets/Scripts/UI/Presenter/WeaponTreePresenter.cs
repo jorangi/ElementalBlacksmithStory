@@ -64,7 +64,7 @@ namespace ElementalBlacksmithStory.UI
                 Debug.Log($"[WeaponTreePresenter] 토글 OnValueChanged 수신됨 -> isOn: {isOn}, 현재 _pinnedRecipeId: {self._pinnedRecipeId}");
                 if (isOn && self._pinnedRecipeId != 0)
                 {
-                    var curWeaponId = self._forgeManager.CurrentWeapon?.WeaponId ?? 10001;
+                    var curWeaponId = self._forgeManager.CurrentWeapon?.WeaponId ?? (self._weaponDatabase != null ? self._weaponDatabase.DefaultStarterWeaponId : 0u);
                     self.RerouteFrom(curWeaponId, self._pinnedRecipeId);
                 }
             }).AddTo(_disposables);
@@ -179,7 +179,7 @@ namespace ElementalBlacksmithStory.UI
 
         private void HandleNodeClick(uint clickedWeaponId)
         {
-            var curWeaponId = _forgeManager.CurrentWeapon?.WeaponId ?? 10001;
+            var curWeaponId = _forgeManager.CurrentWeapon?.WeaponId ?? (_weaponDatabase != null ? _weaponDatabase.DefaultStarterWeaponId : 0u);
 
             // 1. 현재 장착 무기 자체를 클릭한 경우: 핀 해제
             if (clickedWeaponId == curWeaponId)
@@ -315,7 +315,7 @@ namespace ElementalBlacksmithStory.UI
 
         public void Start()
         {
-            var rootWeapon = _weaponDatabase.Get(10001);
+            var rootWeapon = _weaponDatabase != null ? _weaponDatabase.GetStarterWeaponOrDefault(0u) : null;
             if (rootWeapon != null)
             {
                 _nodes = _treeBuilder.GenerateTree(rootWeapon);
@@ -345,7 +345,9 @@ namespace ElementalBlacksmithStory.UI
                 }
                 node.SetNormalNode();
                 continue;
+#pragma warning disable CS0618
                 if (IsNodeFullyUnlocked(weaponId))
+#pragma warning restore CS0618
                 {
                     node.SetNormalNode();
                 }
@@ -357,13 +359,41 @@ namespace ElementalBlacksmithStory.UI
         }
 
         /// <summary>
-        /// 루트 무기(10001)부터 targetWeaponId까지의 경로 상 모든 레시피가 해금되어 있는지 검사
+        /// [Deprecated] 구버전 레시피 트리 해금 경로 검사 (추후 일괄 정리 예정)
         /// </summary>
+        [Obsolete("구버전 레시피 트리 방식 폐기로 더 이상 사용하지 않습니다. 추후 일괄 정리 예정.")]
         private bool IsNodeFullyUnlocked(uint targetWeaponId)
         {
-            if (targetWeaponId == 10001) return true;
+            if (_weaponDatabase == null) return false;
+            if (_weaponDatabase.IsStarterWeapon(targetWeaponId)) return true;
 
-            var fullPath = _pathService.FindPath(10001, targetWeaponId);
+            List<uint> fullPath = null;
+            bool checkedAnyStarter = false;
+            var starters = _weaponDatabase.StarterWeapons;
+            if (starters != null)
+            {
+                for (int i = 0; i < starters.Count; i++)
+                {
+                    var starter = starters[i];
+                    if (starter == null) continue;
+                    checkedAnyStarter = true;
+                    var candidatePath = _pathService.FindPath(starter.Id, targetWeaponId);
+                    if (candidatePath != null && candidatePath.Count >= 2)
+                    {
+                        fullPath = candidatePath;
+                        break;
+                    }
+                }
+            }
+
+            if (!checkedAnyStarter)
+            {
+                uint defaultId = _weaponDatabase.DefaultStarterWeaponId;
+                if (defaultId == 0u) return false;
+                if (targetWeaponId == defaultId) return true;
+                fullPath = _pathService.FindPath(defaultId, targetWeaponId);
+            }
+
             if (fullPath == null || fullPath.Count < 2) return false;
 
             for (int i = 0; i < fullPath.Count - 1; i++)

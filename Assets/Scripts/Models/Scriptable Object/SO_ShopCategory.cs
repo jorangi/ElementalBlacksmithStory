@@ -19,6 +19,10 @@ namespace ElementalBlacksmithStory.Data
         [Tooltip("고정(OFF)인 유동 아이템 중 재입고 시 무작위 추첨할 최대 품목 수")]
         [SerializeField] private int _maxRandomPickCount = 1;
 
+        [Header("카테고리 소속 아이템 분류")]
+        [Tooltip("비어 있지 않으면 해당 분류의 모든 아이템을 이 카테고리에 속한 것으로 판별합니다. 비어 있으면 입고 목록 ID 기준으로 판별합니다.")]
+        [SerializeField] private List<ShopItemCategory> _acceptedItemCategories = new();
+
         [Header("판매 아이템 목록")]
         [SerializeField] private List<ShopCategoryItem> _items = new();
 
@@ -27,6 +31,7 @@ namespace ElementalBlacksmithStory.Data
         public Sprite Icon => _icon;
         public int MinRandomPickCount => _minRandomPickCount;
         public int MaxRandomPickCount => _maxRandomPickCount;
+        public IReadOnlyList<ShopItemCategory> AcceptedItemCategories => _acceptedItemCategories;
         public IReadOnlyList<ShopCategoryItem> Items => _items;
 
         /// <summary>
@@ -77,6 +82,15 @@ namespace ElementalBlacksmithStory.Data
         public bool Contains(IShopItem item)
         {
             if (item == null) return false;
+            if (_acceptedItemCategories != null && _acceptedItemCategories.Count > 0)
+            {
+                ShopItemCategory itemCategory = item.Category;
+                for (int i = 0; i < _acceptedItemCategories.Count; i++)
+                {
+                    if (_acceptedItemCategories[i] == itemCategory) return true;
+                }
+                return false;
+            }
             return ContainsId(item.ItemId) || ContainsId(item.Id);
         }
 

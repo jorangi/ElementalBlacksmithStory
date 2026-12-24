@@ -1,5 +1,6 @@
 using ElementalBlacksmithStory.UI;
 using ElementalBlacksmithStory.UI.Strategy;
+using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 
@@ -38,10 +39,19 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<BidView>();
             builder.RegisterComponentInHierarchy<BargainView>();
             builder.RegisterComponentInHierarchy<BargainWarningView>();
-            builder.RegisterComponentInHierarchy<CustomerListView>();
+            RuneSellWarningView runeSellWarningView = Object.FindFirstObjectByType<RuneSellWarningView>(FindObjectsInactive.Include);
+            if (runeSellWarningView != null)
+            {
+                builder.RegisterComponent(runeSellWarningView);
+            }
+            builder.RegisterComponentInHierarchy<CustomerListView>().AsSelf();
             builder.RegisterComponentInHierarchy<BargainItemGridView>();
             builder.RegisterComponentInHierarchy<BargainRegisterItemDetailView>();
             builder.RegisterComponentInHierarchy<MercenaryInfoView>();
+            builder.RegisterComponentInHierarchy<MercenaryDetailSheetView>();
+            builder.RegisterComponentInHierarchy<MercenaryStatTabView>();
+            builder.RegisterComponentInHierarchy<MercenarySkillTabView>();
+            builder.RegisterComponentInHierarchy<MercenaryPerkTabView>();
             builder.RegisterComponentInHierarchy<WeaponCodexDetailView>();
             builder.RegisterComponentInHierarchy<WeaponCodexGridView>();
             builder.RegisterComponentInHierarchy<WeaponCodexTreeView>();
@@ -76,13 +86,18 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<RuneEquipPresenter>().AsSelf();
             builder.RegisterEntryPoint<RuneSynthesisPresenter>().AsSelf();
             builder.RegisterEntryPoint<MercenaryInfoPresenter>().AsSelf();
+            builder.RegisterEntryPoint<MercenaryDetailSheetPresenter>().AsSelf();
+            builder.RegisterEntryPoint<MercenaryStatTabPresenter>().AsSelf();
+            builder.RegisterEntryPoint<MercenarySkillTabPresenter>().AsSelf();
+            builder.RegisterEntryPoint<MercenaryPerkTabPresenter>().AsSelf();
             builder.RegisterEntryPoint<QuickSellPanelPresenter>().AsSelf();
             builder.RegisterEntryPoint<EvolutionPanelPresenter>().AsSelf();
             builder.RegisterEntryPoint<EvolutionSlideBoxPresenter>().AsSelf();
+            builder.RegisterEntryPoint<CustomerListPresenter>().AsSelf();
             builder.Register<BidPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainWarningPresenter>(Lifetime.Singleton).AsSelf();
-            builder.Register<CustomerListPresenter>(Lifetime.Singleton).AsSelf();
+            builder.Register<RuneSellWarningPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainItemGridPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainRegisterItemDetailPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<WeaponCodexDetailPresenter>(Lifetime.Singleton).AsSelf();

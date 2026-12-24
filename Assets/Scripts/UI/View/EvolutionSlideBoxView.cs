@@ -122,9 +122,9 @@ namespace ElementalBlacksmithStory.UI
                     if (slot.IconImage != null) slot.IconImage.sprite = materials[i].Icon;
                     if (slot.AmountText != null)
                     {
-                        slot.AmountText.SetText(ZString.Format(
+                        slot.AmountText.SetTextFormat(
                             materials[i].IsFulfilled ? "{0:N0}" : "<color=red>{0:N0}({1:N0})</color>",
-                            materials[i].RequiredCount, materials[i].OwnedCount));
+                            materials[i].RequiredCount, materials[i].OwnedCount);
                     }
                 }
                 else

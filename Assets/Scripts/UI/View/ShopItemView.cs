@@ -1,5 +1,6 @@
 using Cysharp.Text;
 using ElementalBlacksmithStory.Core;
+using ElementalBlacksmithStory.Data;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -22,6 +23,8 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private Button _button;
         [SerializeField] private RectTransform _elementalRect;
         [SerializeField] private Image _elementalImage;
+        [SerializeField] private Image _elementalFrame;
+        [SerializeField] private Image _elementalBack;
 
         [Tooltip("보유 수량 텍스트 (예: '(1,000개 보유)')")]
         [SerializeField] private TextMeshProUGUI _amountInPocketText;
@@ -36,10 +39,9 @@ namespace ElementalBlacksmithStory.UI
         [Tooltip("각 소켓에 장착된 룬의 아이콘을 표시하는 Image")]
         [SerializeField] private Image[] _runeIconImages;
 
-        public uint ItemId { get; protected set; }
         public ulong Price { get; protected set; }
-        public string ItemName { get; protected set; }
         public bool IsUniqueItem { get; protected set; }
+        private string _itemName;
 
         /// <summary>
         /// 번들(고정 묶음) 판매 단위 수량입니다. 1이면 낱개 판매(번들 아님)입니다.
@@ -83,19 +85,22 @@ namespace ElementalBlacksmithStory.UI
 
         public virtual void SetData(uint itemId, string itemName, ulong price, Sprite icon, bool isUniqueItem = false, uint bundleCount = 1)
         {
-            ItemId = itemId;
-            ItemName = itemName;
+            _itemName = itemName;
             Price = price;
             IsUniqueItem = isUniqueItem;
             BundleCount = bundleCount > 0 ? bundleCount : 1u;
             SetPrice(price);
             SetIcon(icon);
             SetBundleCount(BundleCount);
-            _elementalRect.gameObject.SetActive(isUniqueItem);
 
             if (!isUniqueItem)
             {
+                SetElemental(ElementType.None, null);
                 SetRuneSlotCount(0);
+            }
+            else if (_elementalRect != null)
+            {
+                _elementalRect.gameObject.SetActive(true);
             }
 
             if (_amountInPocketText != null)
@@ -104,10 +109,42 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
+        public void SetElemental(ElementType elementType, Sprite elementIcon)
+        {
+            bool showElement = IsUniqueItem && elementIcon != null;
+            if (showElement)
+            {
+                ElementTypeHelper.GetBadgeColors(elementType, out Color frameColor, out Color backColor);
+                if (_elementalRect != null) _elementalRect.gameObject.SetActive(true);
+                if (_elementalFrame != null)
+                {
+                    _elementalFrame.color = frameColor;
+                    _elementalFrame.gameObject.SetActive(true);
+                }
+                if (_elementalBack != null)
+                {
+                    _elementalBack.color = backColor;
+                    _elementalBack.gameObject.SetActive(true);
+                }
+                if (_elementalImage != null)
+                {
+                    _elementalImage.sprite = elementIcon;
+                    _elementalImage.gameObject.SetActive(true);
+                }
+            }
+            else
+            {
+                if (_elementalRect != null) _elementalRect.gameObject.SetActive(false);
+                if (_elementalImage != null) _elementalImage.gameObject.SetActive(false);
+                if (_elementalFrame != null) _elementalFrame.gameObject.SetActive(false);
+                if (_elementalBack != null) _elementalBack.gameObject.SetActive(false);
+            }
+        }
+
         public void SetAmountInPocket(uint amount)
         {
             if (IsUniqueItem || _amountInPocketText == null) return;
-            _amountInPocketText.SetText(ZString.Format("({0:N0} 보유)", amount));
+            _amountInPocketText.SetTextFormat("({0:N0} 보유)", amount);
         }
 
         public void SetIcon(Sprite icon)
@@ -124,7 +161,7 @@ namespace ElementalBlacksmithStory.UI
             Price = price;
             if (_priceText != null)
             {
-                _priceText.SetText(ZString.Format("<size=70%><sprite name=\"CoinSack\">{0}</size>", CurrencyFormatHelper.FormatKoreanUnit(price)));
+                _priceText.SetText(CurrencyFormatHelper.FormatGoldWithIcon(price));
             }
         }
 
@@ -139,11 +176,11 @@ namespace ElementalBlacksmithStory.UI
             {
                 if (bundleCount > 1)
                 {
-                    _nameText.SetText(ZString.Format("{0} (재고: {1})", ItemName, bundleCount));
+                    _nameText.SetTextFormat("{0} ({1})", _itemName, bundleCount);
                 }
                 else
                 {
-                    _nameText.SetText(ItemName);
+                    _nameText.SetText(_itemName);
                 }
             }
         }

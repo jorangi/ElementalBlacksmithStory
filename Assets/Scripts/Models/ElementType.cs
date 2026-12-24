@@ -6,8 +6,8 @@ namespace ElementalBlacksmithStory.Data
     public enum ElementType
     {
         Flame,      // 불
-        Cold,       // 냉기
-        Lightning,  // 번개
+        Frost,       // 냉기
+        Volt,  // 번개
         Wind,       // 바람
         Earth,      // 땅
         Holy,       // 신성

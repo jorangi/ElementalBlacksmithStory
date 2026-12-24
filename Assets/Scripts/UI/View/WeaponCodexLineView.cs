@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Sprites;
 using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
@@ -69,6 +70,7 @@ namespace ElementalBlacksmithStory.UI
         {
             base.OnValidate();
             SetVerticesDirty();
+            SetMaterialDirty();
         }
 #endif
 
@@ -98,6 +100,9 @@ namespace ElementalBlacksmithStory.UI
             if (_lines.Count == 0) return;
 
             float halfThickness = thickness * 0.5f;
+            Vector4 uvRect = lineSprite != null
+                ? DataUtility.GetOuterUV(lineSprite)
+                : new Vector4(0f, 0f, 1f, 1f);
 
             for (int l = 0; l < _lines.Count; l++)
             {
@@ -143,10 +148,11 @@ namespace ElementalBlacksmithStory.UI
 
                     Vector2 v1 = _sampleBuffer[i] + normal * halfThickness;
                     Vector2 v2 = _sampleBuffer[i] - normal * halfThickness;
-                    float u = (float)i / segments;
+                    float t = (float)i / segments;
+                    float u = Mathf.Lerp(uvRect.x, uvRect.z, t);
 
-                    vh.AddVert(v1, vertColor, new Vector2(u, 1f));
-                    vh.AddVert(v2, vertColor, new Vector2(u, 0f));
+                    vh.AddVert(v1, vertColor, new Vector2(u, uvRect.w));
+                    vh.AddVert(v2, vertColor, new Vector2(u, uvRect.y));
 
                     if (i > 0)
                     {

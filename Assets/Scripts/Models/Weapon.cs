@@ -44,10 +44,15 @@ namespace ElementalBlacksmithStory.Core
         public ulong Price => _basePrice;
         private readonly SO_WeaponData _baseWeaponData;
         public SO_WeaponData BaseWeaponData => _baseWeaponData;
+        private bool _isOwned = true;
+        /// <summary>
+        /// 인벤토리에 귀속된 소유 무기 여부 (false는 모루 위 임시 +0 무기)
+        /// </summary>
+        public bool IsOwned => _isOwned;
         public const int MaxEnhanceLevel = 99;
         public const int MaxRuneSlotCount = 3;
-        public const int FirstBonusRuneSlotLevel = 50;
-        public const int SecondBonusRuneSlotLevel = 99;
+        public const int FirstBonusRuneSlotLevel = 1;
+        public const int SecondBonusRuneSlotLevel = 2;
         public const int MaxEvolutionCandidateCount = 2;
 
         /// <summary>
@@ -145,6 +150,7 @@ namespace ElementalBlacksmithStory.Core
         /// </summary>
         public long BestProfit => _bestProfit;
         string IShopItem.Name => _cachedDisplayName;
+        string IShopItem.Description => string.Empty;
         public ulong Value => _basePrice;
 
         uint IShopItem.ItemId => Data != null ? WeaponId : 0;
@@ -223,6 +229,7 @@ namespace ElementalBlacksmithStory.Core
             }
             _weaponData = weaponData;
             _baseWeaponData = baseWeaponData;
+            _isOwned = true;
             _cost = saveData.Cost;
             _basePrice = saveData.BasePrice;
             _enhanceLevel.Value = Mathf.Clamp(saveData.EnhanceLevel, 0, MaxEnhanceLevel);
@@ -373,14 +380,22 @@ namespace ElementalBlacksmithStory.Core
         /// 소켓 인덱스로 룬 조회 (인덱서)
         /// </summary>
         public Rune this[int socketIndex] => GetRune(socketIndex);
-        public Weapon(SO_WeaponData weaponData)
+        public Weapon(SO_WeaponData weaponData, bool isOwned = true)
         {
             _id = lastId++;
             _weaponData = weaponData;
             _baseWeaponData = weaponData;
+            _isOwned = isOwned;
             _cost = weaponData != null ? weaponData.cost : 0;
             _basePrice = weaponData != null ? weaponData.basePrice : 0;
-            RollEvolutionCandidates();
+            if (_isOwned)
+            {
+                RollEvolutionCandidates();
+            }
+            else
+            {
+                ClearEvolutionCandidates();
+            }
             RefreshDisplayName();
 #pragma warning disable CS0618
             _runeSlot = ActiveRuneSlotCount;
@@ -388,7 +403,28 @@ namespace ElementalBlacksmithStory.Core
             InitStats();
         }
         /// <summary>
-        /// SO 데이터 설정 (진화 후보 레시피 2개 무작위 고정 포함)
+        /// 모루에 올려두는 미소유 임시(+0) 무기를 생성합니다.
+        /// </summary>
+        public static Weapon CreateDraft(SO_WeaponData weaponData) => new Weapon(weaponData, isOwned: false);
+        /// <summary>
+        /// 임시 무기를 소유 무기로 전환하고 아직 추첨되지 않은 진화 후보를 확정합니다.
+        /// </summary>
+        public bool PromoteToOwned()
+        {
+            if (_isOwned) return false;
+            _isOwned = true;
+            if (_evolutionCandidateCount == 0 && _weaponData != null && _weaponData.recipes != null && _weaponData.recipes.Count > 0)
+            {
+                RollEvolutionCandidates();
+            }
+            else
+            {
+                RefreshNeedsEvolutionChoice();
+            }
+            return true;
+        }
+        /// <summary>
+        /// SO 데이터 설정 (소유 무기일 때만 진화 후보 레시피 2개 무작위 고정 포함)
         /// </summary>
         /// <param name="weaponData">새로운 SO 데이터</param>
         public void SetData(SO_WeaponData weaponData)
@@ -401,9 +437,27 @@ namespace ElementalBlacksmithStory.Core
                 ResetBestProfitRecord();
             }
             SyncBaseStats();
-            RollEvolutionCandidates();
+            if (_isOwned)
+            {
+                RollEvolutionCandidates();
+            }
+            else
+            {
+                ClearEvolutionCandidates();
+            }
             RefreshDisplayName();
             NotifyRuneSlotChangeIfNeeded(prevActiveSlots);
+        }
+
+        private void ClearEvolutionCandidates()
+        {
+            _evolutionCandidateCount = 0;
+            _selectedEvolutionRecipeId = 0;
+            for (int i = 0; i < MaxEvolutionCandidateCount; i++)
+            {
+                _evolutionCandidateRecipeIds[i] = 0;
+            }
+            RefreshNeedsEvolutionChoice();
         }
 
         /// <summary>
@@ -412,16 +466,10 @@ namespace ElementalBlacksmithStory.Core
         /// </summary>
         private void RollEvolutionCandidates()
         {
-            _evolutionCandidateCount = 0;
-            _selectedEvolutionRecipeId = 0;
-            for (int i = 0; i < MaxEvolutionCandidateCount; i++)
-            {
-                _evolutionCandidateRecipeIds[i] = 0;
-            }
+            ClearEvolutionCandidates();
 
             if (_weaponData == null || _weaponData.recipes == null || _weaponData.recipes.Count == 0)
             {
-                RefreshNeedsEvolutionChoice();
                 return;
             }
 

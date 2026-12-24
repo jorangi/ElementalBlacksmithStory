@@ -33,14 +33,18 @@ namespace ElementalBlacksmithStory.UI
                 .AddTo(_disposables);
         }
 
+        public bool IsShown { get; private set; }
+
         public void Show(ulong opponentPrice, ulong minePrice)
         {
+            IsShown = true;
             _view.SetPrices(opponentPrice, minePrice);
             _view.Show();
         }
 
         public void Hide()
         {
+            IsShown = false;
             _view.Hide();
         }
 

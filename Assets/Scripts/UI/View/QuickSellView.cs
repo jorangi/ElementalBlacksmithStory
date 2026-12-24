@@ -53,13 +53,13 @@ namespace ElementalBlacksmithStory.UI
                 double t = Mathf.Clamp01(elapsed / duration);
 
                 _currentPrice = (ulong)(startPrice + (endPrice - startPrice) * t);
-                _priceText.SetText(ZString.Format("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost));
+                _priceText.SetTextFormat("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost);
 
                 await UniTask.Yield(PlayerLoopTiming.Update, token);
             }
 
             _currentPrice = targetPrice;
-            _priceText.SetText(ZString.Format("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost));
+            _priceText.SetTextFormat("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost);
         }
 
         private void OnDestroy()

@@ -23,10 +23,12 @@ namespace ElementalBlacksmithStory.UI
             public Button Button;
             public TextMeshProUGUI Label;
         }
+        [SerializeField] private RectTransform _auctionUI;
         [SerializeField] private RectTransform _rect;
         [SerializeField] private RectTransform _registerUI;
         [SerializeField] private GameObject _itemCardPrefab;
         [SerializeField] private Transform _container;
+        [SerializeField] private SO_ElementIconDatabase _elementIconDatabase;
         [SerializeField] private CategoryTab[] _tabs;
         [SerializeField] private Button _cancelButton;
         [SerializeField] private Button _registerButton;
@@ -45,6 +47,7 @@ namespace ElementalBlacksmithStory.UI
         public Observable<BargainRegisterItemView> OnCardClick => _onCardClick;
         private CancellationTokenSource _cts = new();
         private MotionHandle _motionHandle = new();
+        private MotionHandle _indicatorMotionHandle = new();
         private const float ANIM_DURATION = 0.2f;
         private int _cachedIndex = -1;
 
@@ -141,12 +144,25 @@ namespace ElementalBlacksmithStory.UI
             }
             return _cancelButton.OnClickAsObservable();
         }
-        public BargainRegisterItemView CreatItem(uint id, Sprite sprite, uint amount = 1)
+        public BargainRegisterItemView CreatItem(
+            uint id,
+            Sprite sprite,
+            uint amount = 1,
+            bool isEquipment = false,
+            ElementType elementType = ElementType.None,
+            Sprite[] runeImages = null,
+            int runeSlotCount = 0)
         {
             var card = _itemCardPool.Get();
-            card.SetData(id, sprite, amount);
+            Sprite elementIcon = isEquipment ? ResolveElementIcon(elementType) : null;
+            card.SetData(id, sprite, amount, isEquipment, elementIcon, elementType, runeImages, runeSlotCount);
             _itemCards.Add(card);
             return card;
+        }
+
+        private Sprite ResolveElementIcon(ElementType elementType)
+        {
+            return _elementIconDatabase != null ? _elementIconDatabase.GetIcon(elementType) : null;
         }
         public void SetCardChecked(uint id, bool isChecked, uint amount = 1)
         {
@@ -182,50 +198,40 @@ namespace ElementalBlacksmithStory.UI
             }
             _itemCards.Clear();
         }
-        public async UniTask Show(CancellationToken ct = default)
+        public void Show()
         {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
+            _auctionUI.gameObject.SetActive(true);
             _rect.gameObject.SetActive(true);
             _registerUI.gameObject.SetActive(true);
-            if (_motionHandle.IsActive())
-            {
-                _motionHandle.Cancel();
-            }
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
             _motionHandle = LMotion.Create(Vector3.zero, Vector3.one, ANIM_DURATION)
                                 .WithEase(Ease.InOutBack)
                                 .BindToLocalScale(_rect)
                                 .AddTo(gameObject);
-            await _motionHandle.ToUniTask(_cts.Token)
-                            .SuppressCancellationThrow();
         }
-        public async UniTask Hide(CancellationToken ct = default)
+        public void Hide()
         {
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
-            if (_motionHandle.IsActive())
-            {
-                _motionHandle.Cancel();
-            }
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
             _motionHandle = LMotion.Create(Vector3.one, Vector3.zero, ANIM_DURATION)
+                                .WithOnComplete(() =>
+                                {
+                                    _rect.gameObject.SetActive(false);
+                                    _registerUI.gameObject.SetActive(false);
+                                    _auctionUI.gameObject.SetActive(false);
+                                })
                                 .WithEase(Ease.InOutBack)
                                 .BindToLocalScale(_rect)
                                 .AddTo(gameObject);
-            await _motionHandle.ToUniTask(_cts.Token)
-                                .SuppressCancellationThrow();
-            _rect.gameObject.SetActive(false);
-            _registerUI.gameObject.SetActive(false);
         }
         public void MoveIndicator(Vector3 destination)
         {
             if (_indicator == null)
             {
                 Debug.LogError("[BargainItemGridView] Indicator가 없습니다");
-                _indicator.anchoredPosition = destination;
                 return;
             }
-            if (_motionHandle.IsPlaying()) _motionHandle.Cancel();
-            _motionHandle = LMotion.Create(_indicator.localPosition, destination, ANIM_DURATION)
+            if (_indicatorMotionHandle.IsActive()) _indicatorMotionHandle.Cancel();
+            _indicatorMotionHandle = LMotion.Create(_indicator.localPosition, destination, ANIM_DURATION)
                     .WithEase(Ease.OutQuint)
                     .BindToLocalPosition(_indicator)
                     .AddTo(this);

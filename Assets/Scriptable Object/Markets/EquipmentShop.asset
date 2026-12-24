@@ -20,6 +20,7 @@ MonoBehaviour:
   _purchaseDialogueId: {fileID: 11400000, guid: c60567aa11af4a64a8c5b92ba66c3164, type: 2}
   _categories:
   - {fileID: 11400000, guid: c6b7731d4d8bbf443b1874a61c82b578, type: 2}
+  - {fileID: 11400000, guid: e7a4c91b2d834f6e9a50c1d3b8e2f417, type: 2}
   - {fileID: 11400000, guid: 9ea5bcd0d56704345b2e4a8cfba8aab8, type: 2}
   - {fileID: 11400000, guid: aabda4b4246836142984ca9e66cc181c, type: 2}
   - {fileID: 11400000, guid: 8d39289d3722a4c48985cac88b4b1e5d, type: 2}

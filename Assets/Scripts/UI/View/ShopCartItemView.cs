@@ -14,76 +14,105 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private TextMeshProUGUI _ea;
         [SerializeField] private Button _btn;
         [SerializeField] private Image _icon;
-        private readonly Subject<Unit> _onPointerUpSubject = new();
+        [SerializeField] private Image _trashCan;
+        [SerializeField] private Image _gaugeDonut;
+
         private readonly Subject<Unit> _onLongPressSubject = new();
         private readonly Subject<Unit> _onClickSubject = new();
         private bool _isLongPressed = false;
+        private float _pointerDownTime;
+        private CancellationTokenSource _cts;
+        private bool _isDisposed;
+
+        private const float CLICK_THRESHOLD = 0.3f;
+
+        public uint ItemId { get; private set; }
+        public bool IsBound { get; private set; }
 
         /// <summary>
         /// 길게 눌렀을 때
         /// </summary>
-        /// <returns></returns>
         public Observable<Unit> OnLongPressAsObservable() => _onLongPressSubject;
+
+        /// <summary>
+        /// 카트의 아이템 클릭
+        /// </summary>
+        public Observable<Unit> OnClickAsObservable() => _onClickSubject;
+
+        /// <summary>
+        /// 풀에서 꺼낼 때 아이템 정보 바인딩
+        /// </summary>
+        public void Bind(uint itemId, uint ea, Sprite sprite)
+        {
+            ItemId = itemId;
+            IsBound = true;
+            _isLongPressed = false;
+            SetIcon(sprite);
+            SetEA(ea);
+        }
+
+        /// <summary>
+        /// 풀 반환 시 상태 초기화
+        /// </summary>
+        public void ResetForPool()
+        {
+            CancelHoldAnimation();
+            IsBound = false;
+            _isLongPressed = false;
+            ItemId = 0;
+            if (_icon != null)
+            {
+                _icon.sprite = null;
+            }
+        }
 
         /// <summary>
         /// 카트의 아이템의 아이콘을 설정
         /// </summary>
-        /// <param name="sprite"></param>
         public void SetIcon(Sprite sprite)
         {
             _icon.sprite = sprite;
         }
+
         /// <summary>
         /// 카트의 아이템 개수를 설정
         /// </summary>
-        /// <param name="ea"></param>
         public void SetEA(uint ea)
         {
-            _ea.SetText($"x{ea}");
+            _ea.SetText("x{0}", (float)ea);
         }
-        /// <summary>
-        /// 카트의 아이템 클릭
-        /// </summary>
-        /// <returns></returns>
-        public Observable<Unit> OnClickAsObservable() => _onClickSubject;
-        private float _pointerDownTime;
-        private const float CLICK_THRESHOLD = 0.3f;
 
         public void OnPointerClick(PointerEventData e)
         {
             if (_isLongPressed || (Time.unscaledTime - _pointerDownTime) >= CLICK_THRESHOLD) return;
             _onClickSubject.OnNext(Unit.Default);
-            Debug.LogWarning("클릭함");
         }
+
         /// <summary>
         /// 누름 이벤트
         /// </summary>
-        /// <param name="e"></param>
         public void OnPointerDown(PointerEventData e)
         {
             _pointerDownTime = Time.unscaledTime;
             _isLongPressed = false;
             StartHoldAnimationAsync().Forget();
         }
+
         /// <summary>
         /// 뗌 이벤트
         /// </summary>
-        /// <param name="e"></param>
         public void OnPointerUp(PointerEventData e)
         {
             CancelHoldAnimation();
         }
-        private CancellationTokenSource _cts;
-        [SerializeField] private Image _trashCan;
-        [SerializeField] private Image _gaugeDonut;
+
         /// <summary>
         /// 홀드 프레스 애니메이션 실행
         /// </summary>
-        /// <returns></returns>
         public async UniTask StartHoldAnimationAsync()
         {
-            _cts?.Cancel();
-            _cts = new CancellationTokenSource();
+            CancelHoldAnimation();
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
             var ct = _cts.Token;
 
             try
@@ -99,34 +128,55 @@ namespace ElementalBlacksmithStory.UI
                 while (elapsed < dur)
                 {
                     elapsed += Time.deltaTime;
-                    _gaugeDonut.fillAmount = Mathf.Clamp01(elapsed / dur);
-                    _gaugeDonut.color = new Color(1f, 1 - _gaugeDonut.fillAmount, 1f - _gaugeDonut.fillAmount);
+                    float fill = Mathf.Clamp01(elapsed / dur);
+                    _gaugeDonut.fillAmount = fill;
+                    _gaugeDonut.color = new Color(1f, 1f - fill, 1f - fill);
                     await UniTask.Yield(PlayerLoopTiming.Update, ct);
                 }
                 _onLongPressSubject.OnNext(Unit.Default);
             }
             catch (OperationCanceledException)
             {
-                Debug.LogWarning("손을 뗌");
             }
             finally
             {
                 CancelHoldAnimation();
             }
         }
+
         /// <summary>
         /// 홀드 프레스 애니메이션 취소
         /// </summary>
         private void CancelHoldAnimation()
         {
-            _cts?.Cancel();
-            _cts = null;
+            if (_cts != null)
+            {
+                _cts.Cancel();
+                _cts.Dispose();
+                _cts = null;
+            }
+
             if (_trashCan != null) _trashCan.gameObject.SetActive(false);
             if (_gaugeDonut != null)
             {
                 _gaugeDonut.fillAmount = 0f;
                 _gaugeDonut.gameObject.SetActive(false);
             }
+        }
+
+        private void OnDisable()
+        {
+            CancelHoldAnimation();
+        }
+
+        private void OnDestroy()
+        {
+            if (_isDisposed) return;
+            _isDisposed = true;
+
+            CancelHoldAnimation();
+            _onLongPressSubject.Dispose();
+            _onClickSubject.Dispose();
         }
     }
 }

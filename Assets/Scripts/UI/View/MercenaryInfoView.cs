@@ -1,59 +1,71 @@
 using System;
 using System.Threading;
+using Alchemy.Inspector;
+using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using LitMotion;
 using LitMotion.Extensions;
 using R3;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
 {
     public class MercenaryInfoView : MonoBehaviour
     {
-        [SerializeField] private Color _panelColor;
-        [SerializeField] private Image _panel;
-        [SerializeField] private RectTransform _rect;
-        [SerializeField] private Button _closeButton;
-        private const float ANIM_DURATION = 0.3f;
+        private const string BRIGHTEN_COLOR = "#FCECD4";
+        private const string DARKEN_COLOR = "#7f7158";
 
-        [Header("장비 슬롯")]
-        [SerializeField] private Button _weaponButton;
-        [SerializeField] private Image _weaponIcon;
+        [BoxGroup("패널, 버튼"), LabelText("패널 색"), SerializeField]
+        private Color _panelColor;
+        [BoxGroup("패널, 버튼"), LabelText("패널"), SerializeField]
+        private Image _panel;
+        [BoxGroup("패널, 버튼"), LabelText("UI Rect"), SerializeField]
+        private RectTransform _rect;
 
-        [SerializeField] private Button _accessory1Button;
-        [SerializeField] private Image _accessoryIcon1;
+        [BoxGroup("장비 슬롯"), LabelText("무기 버튼"), SerializeField]
+        private Button _weaponButton;
+        [BoxGroup("장비 슬롯"), LabelText("무기 아이콘"), SerializeField]
+        private Image _weaponIcon;
 
-        [SerializeField] private Button _accessory2Button;
-        [SerializeField] private Image _accessoryIcon2;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리1 버튼"), SerializeField]
+        private Button _accessory1Button;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리1 아이콘"), SerializeField]
+        private Image _accessoryIcon1;
 
-        [SerializeField] private Button _accessory3Button;
-        [SerializeField] private Image _accessory3Icon;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리2 버튼"), SerializeField]
+        private Button _accessory2Button;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리2 아이콘"), SerializeField]
+        private Image _accessoryIcon2;
 
-        [SerializeField] private Button _accessory4Button;
-        [SerializeField] private Image _accessory4Icon;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리3 버튼"), SerializeField]
+        private Button _accessory3Button;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리3 아이콘"), SerializeField]
+        private Image _accessory3Icon;
 
-        [Header("유닛 정보")]
-        [SerializeField] private Image _standingImage;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리4 버튼"), SerializeField]
+        private Button _accessory4Button;
+        [BoxGroup("장비 슬롯"), LabelText("악세사리4 아이콘"), SerializeField]
+        private Image _accessory4Icon;
 
-        [SerializeField] private TextMeshProUGUI _nameText;
-        [SerializeField] private TextMeshProUGUI _levelText;
+        [BoxGroup("유닛 정보"), LabelText("일러스트"), SerializeField]
+        private Image _standingImage;
 
-        [SerializeField] private Image _expBar;
+        [BoxGroup("유닛 정보"), LabelText("칭호"), SerializeField]
+        private TextMeshProUGUI _titleText;
+        [BoxGroup("유닛 정보"), LabelText("이름"), SerializeField]
+        private TextMeshProUGUI _nameText;
+        [BoxGroup("유닛 정보"), LabelText("레벨"), SerializeField]
+        private TextMeshProUGUI _levelText;
 
-        [Header("유닛 스탯")]
-        [SerializeField] private TextMeshProUGUI _hpText;
-        [SerializeField] private TextMeshProUGUI _defText;
-        [SerializeField] private TextMeshProUGUI _atkText;
-        [SerializeField] private TextMeshProUGUI _magText;
-        [SerializeField] private TextMeshProUGUI _atsText;
-        [SerializeField] private TextMeshProUGUI _spdText;
-        [SerializeField] private TextMeshProUGUI _goldBonusText;
+        [BoxGroup("유닛 정보"), LabelText("경험치 바"), SerializeField]
+        private Image _expBar;
 
         [Header("애니메이션")]
         private MotionHandle _handle;
-        private readonly CancellationTokenSource _cts = new();
+        private const float ANIM_DURATION = 0.3f;
 
         public void SetStandingImage(Sprite image)
         {
@@ -79,55 +91,22 @@ namespace ElementalBlacksmithStory.UI
         {
             _accessory4Icon.sprite = icon;
         }
+        public void SetTitle(string title)
+        {
+
+
+        }
         public void SetNameText(string name)
         {
             _nameText.text = name;
         }
-        public void SetLevelText(string text)
+        public void SetLevelText(int level)
         {
-            _levelText.SetText(text);
+            _levelText.SetTextFormat("<color={0}>Lv</color> <size=150%><color={1}>{2:N0}</color></color>", DARKEN_COLOR, BRIGHTEN_COLOR, level);
         }
         public void SetExpBar(float exp)
         {
             _expBar.fillAmount = exp;
-        }
-        public void SetHpText(string text)
-        {
-            _hpText.SetText(text);
-        }
-        public void SetDefText(string text)
-        {
-            _defText.SetText(text);
-        }
-        public void SetAtkText(string text)
-        {
-            _atkText.SetText(text);
-        }
-        public void SetMagText(string text)
-        {
-            _magText.SetText(text);
-        }
-        public void SetAtsText(string text)
-        {
-            _atsText.SetText(text);
-        }
-        public void SetSpdText(string text)
-        {
-            _spdText.SetText(text);
-        }
-        public void SetGoldBonusText(string text)
-        {
-            _goldBonusText.SetText(text);
-        }
-
-        public Observable<Unit> OnCloseButtonClick()
-        {
-            if (_closeButton == null)
-            {
-                Debug.LogError("[MercenaryInfoView]_closeButton이 없습니다.");
-                return Observable.Empty<Unit>();
-            }
-            return _closeButton.OnClickAsObservable();
         }
         public Observable<Unit> OnWeaponButtonClick()
         {
@@ -175,13 +154,10 @@ namespace ElementalBlacksmithStory.UI
             return _accessory4Button.OnClickAsObservable();
         }
 
-        public async UniTask Show()
+        public void Show()
         {
             _panel.gameObject.SetActive(true);
-            if (_handle.IsActive())
-            {
-                _handle.Cancel();
-            }
+            if (_handle.IsActive()) _handle.Cancel();
             _handle = LSequence.Create()
                 .Append(LMotion.Create(Color.clear, _panelColor, ANIM_DURATION)
                                 .WithEase(Ease.InOutBack)
@@ -190,31 +166,22 @@ namespace ElementalBlacksmithStory.UI
                                 .WithEase(Ease.InOutBack)
                                 .BindToLocalScale(_rect))
                 .Run()
-                .AddTo(_panel.gameObject);
-
-            await _handle.ToUniTask(_cts.Token)
-                        .SuppressCancellationThrow();
+                .AddTo(gameObject);
         }
-        public async UniTask Hide()
+        public void Hide()
         {
-            if (_handle.IsActive())
-            {
-                _handle.Cancel();
-            }
+            if (_handle.IsActive()) _handle.Cancel();
             _handle = LSequence.Create()
                 .Append(LMotion.Create(Vector3.one, Vector3.zero, ANIM_DURATION)
                                 .WithEase(Ease.InOutBack)
                                 .BindToLocalScale(_rect))
                 .Append(LMotion.Create(_panelColor, Color.clear, ANIM_DURATION)
+                                .WithOnComplete(() => _panel.gameObject.SetActive(false))
                                 .WithEase(Ease.InOutBack)
                                 .BindToColor(_panel))
                 .Run()
-                .AddTo(_panel.gameObject);
-
-            await _handle.ToUniTask(_cts.Token)
-                        .SuppressCancellationThrow();
-
-            _panel.gameObject.SetActive(false);
+                .AddTo(gameObject);
+            ;
         }
     }
 }

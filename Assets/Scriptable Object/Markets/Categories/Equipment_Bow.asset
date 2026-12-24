@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da370f093b2f2b941a7dec28c26d1d1d, type: 3}
+  m_Name: Equipment_Bow
+  m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_ShopCategory
+  _categoryId: Bows
+  _displayName: "\uD65C"
+  _icon: {fileID: 21300000, guid: 36af9c1b488cdb946b196850c6b9d9ec, type: 3}
+  _minRandomPickCount: 1
+  _maxRandomPickCount: 6
+  _acceptedItemCategories: 01000000
+  _items:
+  - itemId: 11002
+    stock: 1
+    isFixed: 1
+  - itemId: 11003
+    stock: 1
+    isFixed: 1
+  - itemId: 11004
+    stock: 1
+    isFixed: 0
+  - itemId: 11101
+    stock: 1
+    isFixed: 0
+  - itemId: 11201
+    stock: 1
+    isFixed: 0
+  - itemId: 11301
+    stock: 1
+    isFixed: 0
+  - itemId: 11401
+    stock: 1
+    isFixed: 0
+  - itemId: 11501
+    stock: 1
+    isFixed: 0

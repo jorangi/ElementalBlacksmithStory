@@ -18,6 +18,7 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] Image weaponImage;
         [SerializeField] Button[] runeSlots;
         [SerializeField] Image[] runeIcons;
+        [SerializeField] private Sprite lockedSlotSprite;
 
         [SerializeField] Button applyButton;
         [SerializeField] Button cancelButton;
@@ -49,6 +50,7 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] TextMeshProUGUI npcName;
         private CancellationTokenSource _cts;
         private MotionHandle motionHandle;
+        private int _activeSocketCount;
         private static readonly Color SELECTED_SLOT_COLOR = new(0.96f, 0.49f, 0.49f);
 
         public Observable<Unit> OnRuneSlotButtonAsObservable(int index)
@@ -76,6 +78,7 @@ namespace ElementalBlacksmithStory.UI
                     runeSlots[i].OnPointerClickAsObservable()
                         .Subscribe((this, index), static (e, state) =>
                         {
+                            if (state.index >= state.Item1._activeSocketCount) return;
                             if (e.button == PointerEventData.InputButton.Right)
                             {
                                 state.Item1._runeSlotRightClickSubjects[state.index].OnNext(Unit.Default);
@@ -104,7 +107,8 @@ namespace ElementalBlacksmithStory.UI
             {
                 if (runeSlots[i] != null && runeSlots[i].image != null)
                 {
-                    runeSlots[i].image.color = (i == index) ? SELECTED_SLOT_COLOR : Color.white;
+                    bool isSelected = i == index && i < _activeSocketCount;
+                    runeSlots[i].image.color = isSelected ? SELECTED_SLOT_COLOR : Color.white;
                 }
             }
         }
@@ -206,17 +210,43 @@ namespace ElementalBlacksmithStory.UI
         }
         public void SetSocketCount(int socketCount)
         {
+            if (runeSlots == null) return;
+
+            _activeSocketCount = Mathf.Clamp(socketCount, 0, runeSlots.Length);
             for (int i = 0; i < runeSlots.Length; i++)
             {
-                runeSlots[i].gameObject.SetActive(i < socketCount);
+                bool isUnlocked = i < _activeSocketCount;
+                if (runeSlots[i] != null)
+                {
+                    runeSlots[i].gameObject.SetActive(true);
+                    runeSlots[i].interactable = isUnlocked;
+                    if (!isUnlocked && runeSlots[i].image != null)
+                    {
+                        runeSlots[i].image.color = Color.white;
+                    }
+                }
+
+                if (!isUnlocked && runeIcons != null && i < runeIcons.Length && runeIcons[i] != null)
+                {
+                    runeIcons[i].sprite = lockedSlotSprite;
+                    runeIcons[i].enabled = lockedSlotSprite != null;
+                }
             }
         }
         public void SetRuneSprite(int socketIndex, Sprite sprite)
         {
-            if (socketIndex >= runeIcons.Length)
+            if (runeIcons == null || socketIndex < 0 || socketIndex >= runeIcons.Length || runeIcons[socketIndex] == null)
             {
                 return;
             }
+
+            if (socketIndex >= _activeSocketCount)
+            {
+                runeIcons[socketIndex].sprite = lockedSlotSprite;
+                runeIcons[socketIndex].enabled = lockedSlotSprite != null;
+                return;
+            }
+
             runeIcons[socketIndex].enabled = sprite != null;
             runeIcons[socketIndex].sprite = sprite;
         }

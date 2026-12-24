@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -51,7 +50,32 @@ namespace ElementalBlacksmithStory.UI
                 LayoutRebuilder.ForceRebuildLayoutImmediate(nameText.rectTransform);
             }
         }
-        private CancellationTokenSource _cts = new();
+        private const int DialogueBufferWarmupLength = 256;
+        private static readonly string WarmupDummyText = new string('A', DialogueBufferWarmupLength);
+
+        private CancellationTokenSource _cts;
+
+        private void Awake()
+        {
+            if (contextText != null)
+            {
+                contextText.SetText(WarmupDummyText);
+                contextText.ForceMeshUpdate();
+                contextText.SetText(string.Empty);
+                contextText.ForceMeshUpdate();
+            }
+        }
+
+        public void CancelTyping()
+        {
+            if (_cts != null)
+            {
+                _cts.Cancel();
+                _cts.Dispose();
+                _cts = null;
+            }
+        }
+
         public async UniTask TypingText(string text, CancellationToken ct = default)
         {
             if (contextText == null)
@@ -60,45 +84,61 @@ namespace ElementalBlacksmithStory.UI
                 return;
             }
 
-            _cts?.Cancel();
-            _cts?.Dispose();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
+            CancelTyping();
+            var localCts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
+            _cts = localCts;
 
-            contextText.SetText(text);
-
-            // 1. 텍스트 메쉬 즉시 강제 갱신 (서식 태그 해석 및 크기 계산)
-            contextText.ForceMeshUpdate();
-
-            // 2. 말풍선 패널 및 상위 레이아웃 강제 갱신
-            if (contextText.transform.parent is RectTransform bubbleRect)
+            try
             {
-                LayoutRebuilder.ForceRebuildLayoutImmediate(bubbleRect);
-                if (bubbleRect.parent is RectTransform rootRect)
+                contextText.SetText(text);
+
+                // 1. 텍스트 메쉬 즉시 강제 갱신 (서식 태그 해석 및 크기 계산)
+                contextText.ForceMeshUpdate();
+
+                // 2. 말풍선 패널 및 상위 레이아웃 강제 갱신
+                if (contextText.transform.parent is RectTransform bubbleRect)
                 {
-                    LayoutRebuilder.ForceRebuildLayoutImmediate(rootRect);
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(bubbleRect);
+                    if (bubbleRect.parent is RectTransform rootRect)
+                    {
+                        LayoutRebuilder.ForceRebuildLayoutImmediate(rootRect);
+                    }
+                }
+                else if (contextText.rectTransform != null)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(contextText.rectTransform);
+                }
+
+                // 3. 서식 태그(<b> 등)를 제외한 실제 글자 수 기준으로 타이핑
+                contextText.maxVisibleCharacters = 0;
+                int totalLength = contextText.textInfo.characterCount;
+
+                for (int i = 0; i <= totalLength; i++)
+                {
+                    contextText.maxVisibleCharacters = i;
+
+                    bool isCanceled =
+                        await UniTask.Delay(TimeSpan.FromMilliseconds(10), cancellationToken: localCts.Token)
+                        .SuppressCancellationThrow();
+
+                    if (isCanceled) return;
+                }
+
+                contextText.maxVisibleCharacters = totalLength;
+            }
+            finally
+            {
+                if (_cts == localCts)
+                {
+                    _cts.Dispose();
+                    _cts = null;
                 }
             }
-            else if (contextText.rectTransform != null)
-            {
-                LayoutRebuilder.ForceRebuildLayoutImmediate(contextText.rectTransform);
-            }
+        }
 
-            // 3. 서식 태그(<b> 등)를 제외한 실제 글자 수 기준으로 타이핑
-            contextText.maxVisibleCharacters = 0;
-            int totalLength = contextText.textInfo.characterCount;
-
-            for (int i = 0; i <= totalLength; i++)
-            {
-                contextText.maxVisibleCharacters = i;
-
-                bool isCanceled =
-                    await UniTask.Delay(TimeSpan.FromMilliseconds(10), cancellationToken: _cts.Token)
-                    .SuppressCancellationThrow();
-
-                if (isCanceled) return;
-            }
-
-            contextText.maxVisibleCharacters = totalLength;
+        private void OnDestroy()
+        {
+            CancelTyping();
         }
     }
 }

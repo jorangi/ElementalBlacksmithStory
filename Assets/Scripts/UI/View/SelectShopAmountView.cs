@@ -13,6 +13,8 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private GameObject panel;
         [SerializeField] private Image iconImage;
         [SerializeField] private TextMeshProUGUI materialNameText;
+        [SerializeField] private TextMeshProUGUI itemDescriptionText;
+        [SerializeField] private TextMeshProUGUI unitPriceText;
         [SerializeField] private TextMeshProUGUI finalPrice;
         [SerializeField] private TextMeshProUGUI pocketAmount;
         [SerializeField] private TextMeshProUGUI remainingWallet;
@@ -43,17 +45,34 @@ namespace ElementalBlacksmithStory.UI
         /// </summary>
         /// <param name="sprite">아이템 이미지</param>
         /// <param name="name">아이템 이름</param>
+        /// <param name="description">아이템 설명</param>
         /// <param name="unitPrice">개당 단가</param>
         /// <param name="currentAmount">현재 카트 수량</param>
         /// <param name="maxAmount">최대 수량</param>
-        public void SetData(Sprite sprite, string name, ulong unitPrice, uint currentAmount, uint maxAmount)
+        /// <param name="stockCount">판매 중인 재고 수량 (0이면 이름만 표시)</param>
+        public void SetData(Sprite sprite, string name, string description, ulong unitPrice, uint currentAmount, uint maxAmount, uint stockCount = 0)
         {
             if (panel != null) panel.SetActive(true);
             gameObject.SetActive(true);
             if (iconImage != null) iconImage.sprite = sprite;
             if (materialNameText != null)
             {
-                materialNameText.SetText(ZString.Format("{0}({1})", name, CurrencyFormatHelper.FormatKoreanUnit(unitPrice)));
+                if (stockCount > 0)
+                {
+                    materialNameText.SetTextFormat("{0} ({1:N0})", name, stockCount);
+                }
+                else
+                {
+                    materialNameText.SetText(name);
+                }
+            }
+            if (itemDescriptionText != null)
+            {
+                itemDescriptionText.SetText(description ?? string.Empty);
+            }
+            if (unitPriceText != null)
+            {
+                unitPriceText.SetTextFormat("개당 {0}", CurrencyFormatHelper.FormatGold(unitPrice));
             }
             MaterialCount = maxAmount;
             SetAmount(currentAmount);
@@ -117,14 +136,14 @@ namespace ElementalBlacksmithStory.UI
         {
             if (pocketAmount != null)
             {
-                pocketAmount.SetText(ZString.Format("소지: {0:N0}개", ea));
+                pocketAmount.SetTextFormat("소지: {0:N0}개", ea);
             }
         }
         public void SetFinalPrice(ulong price)
         {
             if (finalPrice != null)
             {
-                finalPrice.SetText(ZString.Format("총합: <sprite name=\"CoinSack\">{0}", CurrencyFormatHelper.FormatKoreanUnit(price)));
+                finalPrice.SetTextFormat("총합: {0}", CurrencyFormatHelper.FormatGoldWithIcon(price, CurrencyFormatHelper.COMPACT_COIN_ICON_PREFIX));
             }
         }
 
@@ -132,7 +151,7 @@ namespace ElementalBlacksmithStory.UI
         {
             if (remainingWallet != null)
             {
-                remainingWallet.SetText(ZString.Format("잔여금: {0}", CurrencyFormatHelper.FormatKoreanUnit(money)));
+                remainingWallet.SetTextFormat("잔여금: {0}", CurrencyFormatHelper.FormatKoreanUnit(money));
             }
         }
 

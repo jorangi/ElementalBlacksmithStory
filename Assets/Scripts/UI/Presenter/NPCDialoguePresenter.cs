@@ -22,7 +22,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly Dictionary<uint, SO_NPCData> _npcCache = new();
 
         private SO_DialogueData _currentDialogue;
-        private IReadOnlyDictionary<string, object> _currentParameters;
+        private IReadOnlyDictionary<string, DialogueValue> _currentParameters;
         private int _currentLineIndex = -1;
         private bool _isTyping = false;
         private bool _isAdvancingLine = false;
@@ -72,7 +72,7 @@ namespace ElementalBlacksmithStory.UI
         /// <summary>
         /// 대화 ID로 대화 시작
         /// </summary>
-        public void StartDialogue(uint dialogueId, IReadOnlyDictionary<string, object> parameters = null, Action onComplete = null)
+        public void StartDialogue(uint dialogueId, IReadOnlyDictionary<string, DialogueValue> parameters = null, Action onComplete = null)
         {
             StartDialogueAsync(dialogueId, parameters, onComplete).Forget();
         }
@@ -80,7 +80,7 @@ namespace ElementalBlacksmithStory.UI
         /// <summary>
         /// 대화 ID로 대화 비동기 시작
         /// </summary>
-        public async UniTask StartDialogueAsync(uint dialogueId, IReadOnlyDictionary<string, object> parameters = null, Action onComplete = null)
+        public async UniTask StartDialogueAsync(uint dialogueId, IReadOnlyDictionary<string, DialogueValue> parameters = null, Action onComplete = null)
         {
             var handle = Addressables.LoadAssetAsync<SO_DialogueData>(dialogueId.ToString());
             var dialogueData = await handle.ToUniTask();

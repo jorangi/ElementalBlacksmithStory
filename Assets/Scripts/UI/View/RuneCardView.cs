@@ -114,7 +114,7 @@ namespace ElementalBlacksmithStory.UI
         /// <param name="ea"></param>
         public void SetRuneEA(uint ea)
         {
-            _runeEA.SetText(ZString.Format("x{0:N0}", ea));
+            _runeEA.SetTextFormat("x{0:N0}", ea);
             gameObject.SetActive(ea > 0);
         }
         /// <summary>

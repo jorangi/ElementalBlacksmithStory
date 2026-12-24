@@ -20,6 +20,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly ShopItemGridPresenter _gridPresenter;
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
         private readonly IPublisher<StartShopDialogueEvent> _shopDialoguePublisher;
+        private readonly Dictionary<string, DialogueValue> _dialogueParams = new(6);
         private readonly Subject<bool> _tabSwitchedSubject = new();
         private readonly CompositeDisposable _disposables = new();
 
@@ -100,17 +101,15 @@ namespace ElementalBlacksmithStory.UI
             uint dialogueId = isSellMode ? _currentShopData.SellDialogueId : _currentShopData.BuyDialogueId;
             if (dialogueId == 0) return;
 
-            var parameters = new Dictionary<string, object>
-            {
-                { "itemCount", 0 },
-                { "_cartItems.Count", 0 },
-                { "totalAmount", 0 },
-                { "totalCost", "0 골드" },
-                { "totalPrice", "0 골드" },
-                { "isSellMode", isSellMode }
-            };
+            _dialogueParams.Clear();
+            _dialogueParams["itemCount"] = 0;
+            _dialogueParams["_cartItems.Count"] = 0;
+            _dialogueParams["totalAmount"] = 0;
+            _dialogueParams["totalCost"] = "0 골드";
+            _dialogueParams["totalPrice"] = "0 골드";
+            _dialogueParams["isSellMode"] = isSellMode;
 
-            _shopDialoguePublisher.Publish(new StartShopDialogueEvent(dialogueId, parameters));
+            _shopDialoguePublisher.Publish(new StartShopDialogueEvent(dialogueId, _dialogueParams));
         }
 
         public void Dispose()

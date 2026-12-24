@@ -1,15 +1,13 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using Alchemy.Inspector;
 using ElementalBlacksmithStory.Core;
+using ElementalBlacksmithStory.Data;
 using LitMotion;
 using LitMotion.Extensions;
 using R3;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Pool;
 using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
@@ -22,6 +20,7 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private RectTransform _panel;
         [SerializeField] private Button _closeButton;
         private MotionHandle _motionHandle;
+        private MotionHandle _indicatorMotionHandle;
         private CancellationTokenSource _cts = new();
         private const float ANIM_DURATION = 0.2f;
 
@@ -37,148 +36,86 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private RectTransform _indicator;
         [SerializeField] private Color TabColor;
 
+        [Serializable]
+        private struct RuneSlot
+        {
+            [LabelText("룬 슬롯")]
+            [SerializeField] private GameObject _root;
+            [LabelText("룬 이미지")]
+            [SerializeField] private Image _runeImage;
+
+            public readonly GameObject Root => _root;
+            public readonly Image RuneImage => _runeImage;
+        }
+
         [Header("인벤토리 본체")]
-        [SerializeField] private GameObject _normalCardPrefab;
-        [SerializeField] private GameObject _equipmentCardPrefab;
-        [SerializeField] private RectTransform _itemContainer;
-        [SerializeField] private Vector2 _equipmentCellSize = new Vector2(620.6f, 275f);
-        private FlowLayoutGroup _flowLayoutGroup;
-        private Vector2 _defaultCellSize;
-        private readonly Dictionary<uint, InventoryItemCardView> _itemCards = new();
-        private IObjectPool<InventoryItemCardView> _normalCardPools;
-        private IObjectPool<InventoryItemCardView> _equipmentCardPools;
+        [SerializeField] private VirtualizedScrollView _scrollView;
+        [SerializeField] private SO_ElementIconDatabase _elementIconDatabase;
 
         [Header("선택된 아이템 조회용")]
-        private readonly Subject<uint> _onClickItemSubject = new();
-        public Observable<uint> OnClickItem() => _onClickItemSubject;
         [SerializeField] private Image _currentItemIcon;
         [SerializeField] private GameObject _currentItemSeparator;
         [SerializeField] private TextMeshProUGUI _currentItemName;
         [SerializeField] private TextMeshProUGUI _currentItemDesc;
+        [LabelText("선택 속성 아이콘")]
+        [SerializeField] private Image _currentElementIcon;
+        [LabelText("선택 속성 프레임")]
+        [SerializeField] private Image _currentElementalFrame;
+        [LabelText("선택 속성 배경")]
+        [SerializeField] private Image _currentElementalBack;
+        [LabelText("선택 룬 슬롯")]
+        [SerializeField] private RuneSlot[] _currentRunes = new RuneSlot[3];
+        [LabelText("선택 액션 버튼")]
+        [SerializeField] private Button _actionButton;
+        [LabelText("선택 액션 버튼 텍스트")]
+        [SerializeField] private TextMeshProUGUI _actionButtonText;
 
-        public void Awake()
+        public void InitializeGrid(IVirtualScrollAdapter adapter)
         {
-            EnsureInitialized();
-        }
-
-        private void EnsureInitialized()
-        {
-            if (_normalCardPools != null && _equipmentCardPools != null) return;
-
-            if (_itemContainer != null)
+            if (_scrollView == null)
             {
-                _flowLayoutGroup = _itemContainer.GetComponent<FlowLayoutGroup>();
-                if (_flowLayoutGroup != null)
-                {
-                    _defaultCellSize = _flowLayoutGroup.CellSize;
-                }
-            }
-
-            _normalCardPools = new ObjectPool<InventoryItemCardView>(
-                createFunc: () =>
-                {
-                    var card = Instantiate(_normalCardPrefab, _itemContainer).GetComponent<InventoryItemCardView>();
-
-                    card.OnClickButtonAsObservable()
-                        .Subscribe((this, card), static (_, state) => state.Item1._onClickItemSubject.OnNext(state.card.Id)).AddTo(gameObject);
-                    return card;
-                },
-                actionOnGet: card =>
-                {
-                    if (card != null) card.gameObject.SetActive(true);
-                },
-                actionOnRelease: card =>
-                {
-                    if (card != null) card.gameObject.SetActive(false);
-                },
-                actionOnDestroy: card =>
-                {
-                    if (card != null) Destroy(card.gameObject);
-                },
-                defaultCapacity: 20,
-                maxSize: 100
-            );
-            _equipmentCardPools = new ObjectPool<InventoryItemCardView>(
-                createFunc: () =>
-                {
-                    var card = Instantiate(_equipmentCardPrefab, _itemContainer).GetComponent<InventoryItemCardView>();
-
-                    card.OnClickButtonAsObservable()
-                        .Subscribe((this, card), static (_, state) => state.Item1._onClickItemSubject.OnNext(state.card.Id)).AddTo(gameObject);
-                    return card;
-                },
-                actionOnGet: card =>
-                {
-                    if (card != null) card.gameObject.SetActive(true);
-                },
-                actionOnRelease: card =>
-                {
-                    if (card != null) card.gameObject.SetActive(false);
-                },
-                actionOnDestroy: card =>
-                {
-                    if (card != null) Destroy(card.gameObject);
-                },
-                defaultCapacity: 20,
-                maxSize: 100
-            );
-        }
-        public void AddOrUpdateNormal(uint id, string name, Sprite icon, uint count)
-        {
-            EnsureInitialized();
-            if (count == 0)
-            {
-                RemoveCard(id);
+                Debug.LogError("[InventoryView] _scrollView가 없습니다.");
                 return;
             }
-            if (!_itemCards.TryGetValue(id, out var card))
-            {
-                card = _normalCardPools.Get();
-                _itemCards[id] = card;
-            }
-            card.SetItem(id, name, icon, false, count);
-        }
-        public void AddEquipmentCard(uint id, string name, Sprite icon)
-        {
-            EnsureInitialized();
-            if (!_itemCards.TryGetValue(id, out var card))
-            {
-                card = _equipmentCardPools.Get();
-                _itemCards[id] = card;
-            }
-            card.SetItem(id, name, icon, true, 1);
-        }
-        public void RemoveCard(uint id)
-        {
-            if (!_itemCards.TryGetValue(id, out var card)) return;
-            _itemCards.Remove(id);
-            if (card.IsEquipment) _equipmentCardPools.Release(card);
-            else _normalCardPools.Release(card);
+            _scrollView.Initialize(adapter);
         }
 
-        public void SetEquipmentLayout(bool isEquipment)
+        public void RefreshGrid(bool resetScroll = false)
         {
-            EnsureInitialized();
-            if (_flowLayoutGroup == null) return;
-            _flowLayoutGroup.CellSize = isEquipment ? _equipmentCellSize : _defaultCellSize;
+            if (_scrollView != null)
+                _scrollView.Refresh(resetScroll);
         }
+
+        public void RefreshGridItem(int dataIndex)
+        {
+            if (_scrollView != null)
+                _scrollView.RefreshItem(dataIndex);
+        }
+
+        public void NotifyGridItemAppended()
+        {
+            if (_scrollView != null)
+                _scrollView.NotifyItemAppended();
+        }
+
+        public Sprite ResolveElementIcon(ElementType elementType)
+        {
+            return _elementIconDatabase != null ? _elementIconDatabase.GetIcon(elementType) : null;
+        }
+
         public void ClearInventory()
         {
-            EnsureInitialized();
-            foreach (var card in _itemCards.Values)
-            {
-                if (card.IsEquipment)
-                    _equipmentCardPools.Release(card);
-                else
-                    _normalCardPools.Release(card);
-            }
-            _itemCards.Clear();
+            if (_scrollView != null)
+                _scrollView.Clear();
             SetCurrentItem(null, null, null);
         }
+
         public void Show()
         {
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
             _backPanelImage.gameObject.SetActive(true);
+            if (_scrollView != null)
+                _scrollView.EnsureCapacity();
             _motionHandle = LSequence.Create()
                                     .Append(
                                         LMotion.Create(Color.clear, _backPanelColor, ANIM_DURATION)
@@ -206,9 +143,54 @@ namespace ElementalBlacksmithStory.UI
                                                 .BindToColor(_backPanelImage))
                                     .Run().AddTo(gameObject);
         }
+        public void SetAllowedTabs(InventoryTabMask allowedTabs)
+        {
+            if (_equipmentTabButton != null)
+                _equipmentTabButton.gameObject.SetActive((allowedTabs & InventoryTabMask.Equipment) != 0);
+            if (_materialTabButton != null)
+                _materialTabButton.gameObject.SetActive((allowedTabs & InventoryTabMask.Material) != 0);
+            if (_runeTabButton != null)
+                _runeTabButton.gameObject.SetActive((allowedTabs & InventoryTabMask.Rune) != 0);
+            if (_consumableTabButton != null)
+                _consumableTabButton.gameObject.SetActive((allowedTabs & InventoryTabMask.Consumable) != 0);
+        }
+
+        public void SetActionButton(bool visible, string label = null)
+        {
+            if (_actionButton != null)
+            {
+                _actionButton.gameObject.SetActive(visible);
+            }
+            if (visible && _actionButtonText != null && !string.IsNullOrEmpty(label))
+            {
+                _actionButtonText.SetText(label);
+            }
+        }
+
+        public Observable<Unit> OnClickActionButtonAsObservable()
+        {
+            if (_actionButton == null)
+            {
+                return Observable.Empty<Unit>();
+            }
+            return _actionButton.OnClickAsObservable();
+        }
+
+        private RectTransform GetTabRectTransform(InventoryType inventoryType)
+        {
+            return inventoryType switch
+            {
+                InventoryType.EQUIPMENT => _equipmentTabButton != null ? _equipmentTabButton.transform as RectTransform : null,
+                InventoryType.MATERIAL => _materialTabButton != null ? _materialTabButton.transform as RectTransform : null,
+                InventoryType.RUNE => _runeTabButton != null ? _runeTabButton.transform as RectTransform : null,
+                InventoryType.CONSUMABLE => _consumableTabButton != null ? _consumableTabButton.transform as RectTransform : null,
+                _ => null
+            };
+        }
+
         public void IndicatorAnimation(InventoryType inventoryType)
         {
-            if (_motionHandle.IsActive()) _motionHandle.Cancel();
+            if (_indicatorMotionHandle.IsActive()) _indicatorMotionHandle.Cancel();
             _equipmentTabText.fontStyle = FontStyles.Normal;
             _materialTabText.fontStyle = FontStyles.Normal;
             _runeTabText.fontStyle = FontStyles.Normal;
@@ -236,13 +218,38 @@ namespace ElementalBlacksmithStory.UI
                     _consumableTabText.color = Color.white;
                     break;
             }
-            Vector2 pos = new(-330 + 220 * (int)inventoryType, _indicator.anchoredPosition.y);
-            _motionHandle = LMotion.Create(_indicator.anchoredPosition, pos, ANIM_DURATION)
+
+            if (_indicator == null) return;
+
+            float targetX = _indicator.anchoredPosition.x;
+            RectTransform targetTabRect = GetTabRectTransform(inventoryType);
+            if (targetTabRect != null && _indicator.parent != null)
+            {
+                if (targetTabRect.parent is RectTransform tabParent)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(tabParent);
+                }
+                // 창이 닫혀 스케일이 0인 상태에서도 호출되므로 월드 좌표를 거치지 않고 계산
+                if (RectTransformHelper.TryGetCenterInAncestor(targetTabRect, _indicator.parent, out Vector3 localCenter))
+                {
+                    targetX = localCenter.x;
+                }
+            }
+
+            Vector2 pos = new(targetX, _indicator.anchoredPosition.y);
+            _indicatorMotionHandle = LMotion.Create(_indicator.anchoredPosition, pos, ANIM_DURATION)
                                     .WithEase(Ease.OutQuint)
                                     .BindToAnchoredPosition(_indicator)
                                     .AddTo(_indicator.gameObject);
         }
-        public void SetCurrentItem(Sprite Icon, string Name, string Desc)
+        public void SetCurrentItem(
+            Sprite Icon,
+            string Name,
+            string Desc,
+            bool isEquipment = false,
+            ElementType elementType = ElementType.None,
+            Sprite[] runeImages = null,
+            int runeSlotCount = 0)
         {
             if (Icon != null && !string.IsNullOrEmpty(Name))
             {
@@ -253,6 +260,8 @@ namespace ElementalBlacksmithStory.UI
                 _currentItemIcon.sprite = Icon;
                 _currentItemName.SetText(Name);
                 _currentItemDesc.SetText(Desc);
+
+                ApplyCurrentEquipmentExtras(isEquipment, elementType, runeImages, runeSlotCount);
             }
             else
             {
@@ -260,6 +269,70 @@ namespace ElementalBlacksmithStory.UI
                 _currentItemIcon.gameObject.SetActive(false);
                 _currentItemName.gameObject.SetActive(false);
                 _currentItemDesc.gameObject.SetActive(false);
+
+                ApplyCurrentEquipmentExtras(false, ElementType.None, null, 0);
+            }
+        }
+
+        private void ApplyCurrentEquipmentExtras(
+            bool isEquipment,
+            ElementType elementType,
+            Sprite[] runeImages,
+            int runeSlotCount)
+        {
+            Sprite elementIcon = isEquipment ? ResolveElementIcon(elementType) : null;
+            bool showElement = isEquipment && elementIcon != null;
+            if (showElement)
+            {
+                ElementTypeHelper.GetBadgeColors(elementType, out Color frameColor, out Color backColor);
+                if (_currentElementalFrame != null)
+                {
+                    _currentElementalFrame.color = frameColor;
+                    _currentElementalFrame.gameObject.SetActive(true);
+                }
+                if (_currentElementalBack != null)
+                {
+                    _currentElementalBack.color = backColor;
+                    _currentElementalBack.gameObject.SetActive(true);
+                }
+                if (_currentElementIcon != null)
+                {
+                    _currentElementIcon.sprite = elementIcon;
+                    _currentElementIcon.gameObject.SetActive(true);
+                }
+            }
+            else
+            {
+                if (_currentElementIcon != null) _currentElementIcon.gameObject.SetActive(false);
+                if (_currentElementalFrame != null) _currentElementalFrame.gameObject.SetActive(false);
+                if (_currentElementalBack != null) _currentElementalBack.gameObject.SetActive(false);
+            }
+
+            if (_currentRunes != null)
+            {
+                int visibleSlotCount = isEquipment
+                    ? Mathf.Clamp(runeSlotCount, 0, _currentRunes.Length)
+                    : 0;
+
+                for (int i = 0; i < _currentRunes.Length; i++)
+                {
+                    GameObject slotRoot = _currentRunes[i].Root;
+                    if (i >= visibleSlotCount)
+                    {
+                        if (slotRoot != null) slotRoot.SetActive(false);
+                        continue;
+                    }
+
+                    if (slotRoot != null) slotRoot.SetActive(true);
+                    Image runeImage = _currentRunes[i].RuneImage;
+                    if (runeImage != null)
+                    {
+                        Sprite runeSprite = runeImages != null && i < runeImages.Length ? runeImages[i] : null;
+                        bool hasRune = runeSprite != null;
+                        runeImage.sprite = runeSprite;
+                        runeImage.gameObject.SetActive(hasRune);
+                    }
+                }
             }
         }
         public Observable<Unit> OnClickCloseButtonAsObservable()
@@ -309,7 +382,6 @@ namespace ElementalBlacksmithStory.UI
         }
         public void OnDestroy()
         {
-            _onClickItemSubject.Dispose();
             _cts?.Cancel();
             _cts?.Dispose();
         }

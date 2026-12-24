@@ -15,7 +15,7 @@ using VContainer;
 using VContainer.Unity;
 namespace ElementalBlacksmithStory.UI
 {
-    public class RuneSynthesisPresenter : IDisposable, IRuneUIState
+    public class RuneSynthesisPresenter : IDisposable, IRuneUIState, ISession
     {
         private readonly CompositeDisposable _disposables = new();
         private readonly UIBackPanelPresenter _uiBackPanelPresenter;
@@ -27,8 +27,13 @@ namespace ElementalBlacksmithStory.UI
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
         private readonly uint[] runes = new uint[3];
         private readonly Dictionary<uint, SO_DialogueData> _dialogueCache = new();
+        private readonly Dictionary<string, DialogueValue> _dialogueParams = new(4);
         private SO_NPCData _npcData;
         private readonly CancellationTokenSource _cts = new();
+        private readonly SessionNavigationService _sessionNavigationService;
+
+        public SessionType SessionType => SessionType.RuneSynthesis;
+        public bool CanGoBack => true;
 
         [Inject]
         public RuneSynthesisPresenter(
@@ -37,6 +42,7 @@ namespace ElementalBlacksmithStory.UI
             RuneInventoryPresenter runeInventoryPresenter,
             RuneSpriteLoader runeSpriteLoader,
             IPublisher<PlaySoundEvent> soundPublisher,
+            SessionNavigationService sessionNavigationService,
             RuneService runeService = null,
             ForgeManager forgeManager = null
         )
@@ -47,6 +53,7 @@ namespace ElementalBlacksmithStory.UI
             _runeSpriteLoader = runeSpriteLoader;
             _runeService = runeService;
             _soundPublisher = soundPublisher;
+            _sessionNavigationService = sessionNavigationService;
 
             for (int i = 0; i < runes.Length; i++)
             {
@@ -69,7 +76,10 @@ namespace ElementalBlacksmithStory.UI
                 .Subscribe(this, static (_, self) =>
                 {
                     self.CancelDraftRunes();
-                    self.Hide();
+                    if (!self._sessionNavigationService.TryPopSession())
+                    {
+                        self.Hide();
+                    }
                 })
                 .AddTo(_disposables);
 
@@ -83,6 +93,7 @@ namespace ElementalBlacksmithStory.UI
         }
         public void Show()
         {
+            _sessionNavigationService.PushSession(this);
             _uiBackPanelPresenter.Show();
             _runeSynthesisView.Show().Forget();
             _runeInventoryPresenter.SetRuneUIState(this);
@@ -243,7 +254,7 @@ namespace ElementalBlacksmithStory.UI
 
         private void PublishDialogue(DialogueType type)
         {
-            Dictionary<string, object> parameters = null;
+            IReadOnlyDictionary<string, DialogueValue> parameters = null;
 
             switch (type)
             {
@@ -254,11 +265,10 @@ namespace ElementalBlacksmithStory.UI
                         PublishDialogue(DialogueType.Open);
                         return;
                     }
-                    parameters = new Dictionary<string, object>
-                    {
-                        { "cost", cost },
-                        { "costText", CurrencyFormatHelper.FormatKoreanUnit(cost) }
-                    };
+                    _dialogueParams.Clear();
+                    _dialogueParams["cost"] = cost;
+                    _dialogueParams["costText"] = CurrencyFormatHelper.FormatKoreanUnit(cost);
+                    parameters = _dialogueParams;
                     break;
             }
 
@@ -286,7 +296,7 @@ namespace ElementalBlacksmithStory.UI
         /// <summary>
         /// 대사 ID로 SO_DialogueData를 로드하고 조건문, 플레이스홀더, 한국어 조사를 파싱하여 출력합니다.
         /// </summary>
-        public async UniTask SetDialogueByIdAsync(uint dialogueId, IReadOnlyDictionary<string, object> parameters = null, int lineIndex = 0, CancellationToken ct = default)
+        public async UniTask SetDialogueByIdAsync(uint dialogueId, IReadOnlyDictionary<string, DialogueValue> parameters = null, int lineIndex = 0, CancellationToken ct = default)
         {
             try
             {
@@ -338,6 +348,13 @@ namespace ElementalBlacksmithStory.UI
             _cts.Dispose();
             _disposables.Dispose();
             GC.SuppressFinalize(this);
+        }
+
+        public bool OnBack()
+        {
+            ClearSynthesisDraftSlots();
+            Hide();
+            return true;
         }
     }
 }

@@ -54,7 +54,7 @@ namespace ElementalBlacksmithStory.UI
 
             if (numberingText != null)
             {
-                numberingText.SetText(ZString.Format("{0:D3}", entry.Numbering));
+                numberingText.SetTextFormat("{0:D3}", entry.Numbering);
             }
         }
     }

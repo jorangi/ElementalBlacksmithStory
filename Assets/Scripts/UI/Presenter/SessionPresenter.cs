@@ -18,9 +18,16 @@ namespace ElementalBlacksmithStory.UI
             "도감 상세",
             "인벤토리",
             "잡화점",
-            "장비상점",
+            "장비점",
             "거래소",
             "빠른 판매",
+            "룬 장착",
+            "룬 합성",
+            "경매",
+            "거래 신청 목록",
+            "거래 등록",
+            "", // 용병 정보: 화면 제목 미정
+            "흥정"
         };
 
         private readonly SessionView _view;
@@ -48,10 +55,12 @@ namespace ElementalBlacksmithStory.UI
             {
                 self._view.SetSessionGoBack(canGoBack);
             }).AddTo(_disposables);
-            _view.OnReturnButtonClickAsObservable().Subscribe(_service, static (_, service) =>
-            {
-                service.TryPopSession();
-            }).AddTo(_disposables);
+            _view.OnReturnButtonClickAsObservable()
+                .ThrottleFirst(TimeSpan.FromMilliseconds(200))
+                .Subscribe(_service, static (_, service) =>
+                {
+                    service.TryPopSession();
+                }).AddTo(_disposables);
         }
         private static string ResolveSessionName(SessionType sessionType)
         {

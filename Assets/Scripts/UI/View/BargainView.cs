@@ -3,6 +3,7 @@ using System.Threading;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
+using ElementalBlacksmithStory.Data;
 using LitMotion;
 using LitMotion.Extensions;
 using R3;
@@ -42,12 +43,19 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private TextMeshProUGUI _pricePerAmount;
         [SerializeField] private Button _increaseButton;
         [SerializeField] private Button _decreaseButton;
+        [SerializeField] private TextMeshProUGUI _increasePriceText;
+        [SerializeField] private TextMeshProUGUI _decreasePriceText;
+        [SerializeField] private WeaponBadgeDisplay _weaponBadge = new();
         [SerializeField] private RectTransform _bargainUI;
         public bool _canBargain;
 
         private void Awake()
         {
-            _onHideComplete = () => _bargainUI.gameObject.SetActive(false);
+            _onHideComplete = () =>
+            {
+                _bargainUI.gameObject.SetActive(false);
+                SetBubbleActive(false);
+            };
             EnsureHoldButtons();
             EnsureButtonSounds();
         }
@@ -116,18 +124,46 @@ namespace ElementalBlacksmithStory.UI
         {
             _itemName.SetText(itemName);
             _itemImage.sprite = itemImage;
-            _itemAmount.SetText(amount > 1 ? ZString.Format("x{0}", amount) : string.Empty);
+            if (amount > 1)
+            {
+                _itemAmount.SetTextFormat("x{0}", amount);
+            }
+            else
+            {
+                _itemAmount.SetText(string.Empty);
+            }
             LayoutRebuilder.ForceRebuildLayoutImmediate(_itemAmount.rectTransform);
             SetInteract(true);
         }
+        public void HideWeaponBadge() => _weaponBadge.Hide();
+
+        public void SetWeaponBadge(ElementType elementType, Sprite[] runeSprites, int activeSlotCount)
+        {
+            _weaponBadge.SetElement(elementType);
+            _weaponBadge.SetRunes(runeSprites, activeSlotCount);
+        }
         public void SetRecentPrice(ulong latestPrice, uint amount = 1)
         {
-            _recentPrice.SetText(ZString.Format("최근 판매(x{0}): {1}", amount, CurrencyFormatHelper.FormatGold(latestPrice)));
+            if (latestPrice == 0UL)
+            {
+                _recentPrice.SetText("최근 판매: 기록 없음");
+                return;
+            }
+            _recentPrice.SetTextFormat("최근 판매(x{0}): {1}", amount, CurrencyFormatHelper.FormatGold(latestPrice));
+        }
+        /// <summary>
+        /// 가격 조절 버튼 옆에 한 번 눌렀을 때의 증감 금액 표시
+        /// </summary>
+        public void SetPriceStep(ulong step)
+        {
+            string formattedStep = CurrencyFormatHelper.FormatGold(step);
+            if (_decreasePriceText != null) _decreasePriceText.SetTextFormat("-{0}", formattedStep);
+            if (_increasePriceText != null) _increasePriceText.SetTextFormat("+{0}", formattedStep);
         }
         public void SetOfferPrice(ulong price, bool isLower, uint amount = 1)
         {
             _offerPrice.SetTextWithoutNotify(ZString.Format("{0:N0}G", price));
-            _pricePerAmount.SetText(ZString.Format("개당: {0}", CurrencyFormatHelper.FormatGold(amount > 0 ? price / amount : price)));
+            _pricePerAmount.SetTextFormat("개당: {0}", CurrencyFormatHelper.FormatGold(amount > 0 ? price / amount : price));
             _offerPrice.textComponent.color = isLower ? _badColor : Color.white;
         }
         public void SetInteract(bool canBargain)
@@ -186,6 +222,11 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
+        private void SetBubbleActive(bool active)
+        {
+            if (Bubble != null) Bubble.gameObject.SetActive(active);
+        }
+
         public void Show()
         {
             if (motionHandle.IsActive())
@@ -193,6 +234,7 @@ namespace ElementalBlacksmithStory.UI
                 motionHandle.Cancel();
             }
             _bargainUI.gameObject.SetActive(true);
+            SetBubbleActive(true);
             motionHandle = LMotion.Create(Vector3.zero, Vector3.one, ANIM_DURATION)
                             .WithEase(Ease.InOutBack)
                             .BindToLocalScale(_bargainUI)

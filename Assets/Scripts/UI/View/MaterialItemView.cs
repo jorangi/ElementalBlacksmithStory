@@ -29,7 +29,7 @@ namespace ElementalBlacksmithStory.UI
             MaterialId = id;
             MaterialCount = count;
             if (countText != null)
-                countText.SetText(ZString.Format("x{0:N0}", count));
+                countText.SetTextFormat("x{0:N0}", count);
         }
 
         public void SetIcon(Sprite icon)
@@ -73,7 +73,7 @@ namespace ElementalBlacksmithStory.UI
         public void SetAmount(uint amount)
         {
             if (countText != null)
-                countText.SetText(ZString.Format("x{0:N0}", amount));
+                countText.SetTextFormat("x{0:N0}", amount);
         }
     }
 }

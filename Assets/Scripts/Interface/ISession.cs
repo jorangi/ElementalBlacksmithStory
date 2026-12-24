@@ -13,6 +13,13 @@ namespace ElementalBlacksmithStory.Core
         EquipmentShop,
         TradingPost,
         QuickSellPanel,
+        RuneEquip,
+        RuneSynthesis,
+        Bid,
+        CustomerList,
+        BargainRegister,
+        MercenaryInfo,
+        Bargain
     }
     public interface ISession
     {

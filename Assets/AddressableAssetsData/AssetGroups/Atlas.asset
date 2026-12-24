@@ -40,6 +40,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: caf6a0db4b85b984793f31f3d132d14a
+    m_Address: Assets/Images/Characters/Portrait/Portrait.spriteatlasv2
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: f1bb81ab585655c408542168c3f8d6b0
     m_Address: BowsAtlas
     m_ReadOnly: 0

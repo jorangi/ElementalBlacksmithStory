@@ -1,12 +1,13 @@
+using System;
 using System.Collections.Generic;
+using R3;
 
 namespace ElementalBlacksmithStory.Data
 {
-    public class Stat
+    public class Stat : IDisposable
     {
         private static uint _nextModId = 1;
-        private bool isDirty = false;
-        private float _value = 0f;
+        private readonly ReactiveProperty<float> _value = new();
         private float _baseValue = 0f;
         public float BaseValue
         {
@@ -14,37 +15,34 @@ namespace ElementalBlacksmithStory.Data
             private set
             {
                 _baseValue = value;
-                isDirty = true;
+                _value.Value = CalculateValue();
             }
         }
         public void SetBaseValue(float baseValue)
         {
             BaseValue = baseValue;
         }
-        public float Value
-        {
-            get
-            {
-                if (isDirty)
-                {
-                    _value = CalculateValue();
-                    isDirty = false;
-                }
-                return _value;
-            }
-        }
+        public float Value => _value.Value;
+        public ReadOnlyReactiveProperty<float> ValueProperty => _value;
+
         private readonly List<StatModifier> statModifiers = new();
         public Stat(float baseValue, IReadOnlyList<StatModifier> modifiers = null)
         {
             _baseValue = baseValue;
-            statModifiers.AddRange(modifiers);
-            isDirty = true;
+            if (modifiers != null)
+            {
+                for (int i = 0; i < modifiers.Count; i++)
+                {
+                    statModifiers.Add(modifiers[i]);
+                }
+            }
+            _value.Value = CalculateValue();
         }
         public ModifierHandle AddModifier(StatModifier modifier)
         {
             modifier.Id = _nextModId++;
             statModifiers.Add(modifier);
-            isDirty = true;
+            _value.Value = CalculateValue();
             return new ModifierHandle(this, modifier.Id);
         }
         public bool RemoveModifier(uint modId)
@@ -55,7 +53,7 @@ namespace ElementalBlacksmithStory.Data
                 {
                     statModifiers[i] = statModifiers[^1];
                     statModifiers.RemoveAt(statModifiers.Count - 1);
-                    isDirty = true;
+                    _value.Value = CalculateValue();
                     return true;
                 }
             }
@@ -83,6 +81,10 @@ namespace ElementalBlacksmithStory.Data
             }
             finalValue *= 1f + sumPercentAdd;
             return finalValue;
+        }
+        public void Dispose()
+        {
+            _value.Dispose();
         }
     }
 }

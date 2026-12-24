@@ -15,7 +15,7 @@ namespace ElementalBlacksmithStory.Data
     public class PlayerData : IDisposable
     {
         private readonly CompositeDisposable _disposables = new();
-        private readonly ReactiveProperty<ulong> _money = new(5000);
+        private readonly ReactiveProperty<ulong> _money = new(100000000);
         public MaterialInventory MaterialInventory { get; private set; }
         public RuneInventory RuneInventory { get; private set; }
         public EquipmentInventory EquipmentInventory { get; private set; }
@@ -25,6 +25,12 @@ namespace ElementalBlacksmithStory.Data
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
         private readonly IPublisher<CoinParticleEvent> _coinParticlePublisher;
         private readonly List<MercenaryData> _ownedMercenaries = new();
+        private uint _lastStarterWeaponId;
+
+        /// <summary>
+        /// 마지막으로 사용한 기본 무기 ID
+        /// </summary>
+        public uint LastStarterWeaponId => _lastStarterWeaponId;
 
         /// <summary>
         /// 소지금
@@ -87,6 +93,10 @@ namespace ElementalBlacksmithStory.Data
             return false;
         }
         public bool CanAfford(ulong amount) => _money.Value >= amount;
+        public void SetLastStarterWeaponId(uint weaponId)
+        {
+            _lastStarterWeaponId = weaponId;
+        }
         public PlayerSaveData ToSaveData()
         {
             var saveData = new PlayerSaveData
@@ -94,7 +104,8 @@ namespace ElementalBlacksmithStory.Data
                 Money = _money.Value,
                 Materials = MaterialInventory.ToSaveData(),
                 Runes = RuneInventory.ToSaveData(),
-                Equipments = EquipmentInventory.ToSaveData()
+                Equipments = EquipmentInventory.ToSaveData(),
+                LastStarterWeaponId = _lastStarterWeaponId
             };
             return saveData;
         }
@@ -109,6 +120,7 @@ namespace ElementalBlacksmithStory.Data
             MaterialInventory.LoadSaveData(saveData.Materials);
             RuneInventory.LoadSaveData(saveData.Runes);
             EquipmentInventory.LoadSaveData(saveData.Equipments);
+            _lastStarterWeaponId = saveData.LastStarterWeaponId;
         }
         public void RecordTradePrice(uint itemId, ulong price, ulong basePrice = 0)
         {

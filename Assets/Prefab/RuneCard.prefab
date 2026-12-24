@@ -949,6 +949,8 @@ MonoBehaviour:
   _runeDesc: {fileID: 3953433098786957250}
   _runeEA: {fileID: 4298378335779716046}
   _favoriteButton: {fileID: 3761522797644908013}
+  _emptyStar: {fileID: 1139671881977485382}
+  _filledStar: {fileID: 7224993220518297810}
   _cardButton: {fileID: 3560444418868856247}
 --- !u!114 &3560444418868856247
 MonoBehaviour:

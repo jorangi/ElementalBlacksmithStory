@@ -109,7 +109,7 @@ namespace ElementalBlacksmithStory.UI
         {
             if (numberingText != null)
             {
-                numberingText.SetText(ZString.Format("{0:D3}", numbering));
+                numberingText.SetTextFormat("{0:D3}", numbering);
             }
 
             if (nameText != null)

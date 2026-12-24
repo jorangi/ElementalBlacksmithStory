@@ -13,6 +13,7 @@ namespace ElementalBlacksmithStory.Core
         private const string KEY_AUTOSELECT_MATERIALS = "Settings_Autoselect_Materials";
         private const string KEY_EXPEDITION_NOTICE = "Settings_Expedition_Notice";
         private const string KEY_QUICKSELL_ALERT = "Settings_Quicksell_Alert";
+        private const string KEY_RUNE_SELL_WARNING = "Settings_Rune_Sell_Warning";
         private const string KEY_SCREEN_SHAKE = "Settings_Screen_Shake";
 
         private readonly AudioClipLoader _audioClipLoader;
@@ -23,6 +24,7 @@ namespace ElementalBlacksmithStory.Core
         public bool IsAutoselectMaterials { get; private set; }
         public bool IsExpeditionNotice { get; private set; }
         public bool IsQuicksellAlert { get; private set; }
+        public bool IsRuneSellWarningEnabled { get; private set; }
         public bool IsScreenShake { get; private set; }
 
         [Inject]
@@ -45,6 +47,7 @@ namespace ElementalBlacksmithStory.Core
             IsAutoselectMaterials = PlayerPrefs.GetInt(KEY_AUTOSELECT_MATERIALS, 1) == 1;
             IsExpeditionNotice = PlayerPrefs.GetInt(KEY_EXPEDITION_NOTICE, 1) == 1;
             IsQuicksellAlert = PlayerPrefs.GetInt(KEY_QUICKSELL_ALERT, 1) == 1;
+            IsRuneSellWarningEnabled = PlayerPrefs.GetInt(KEY_RUNE_SELL_WARNING, 1) == 1;
             IsScreenShake = PlayerPrefs.GetInt(KEY_SCREEN_SHAKE, 1) == 1;
         }
 
@@ -113,6 +116,14 @@ namespace ElementalBlacksmithStory.Core
             PlayerPrefs.Save();
             // TODO: 빠른 판매 시 확인 팝업 표시 여부 연동
             Debug.Log($"[SettingsService] 빠른 판매 알림 설정 변경: {enabled}");
+        }
+
+        public void SetRuneSellWarning(bool enabled)
+        {
+            IsRuneSellWarningEnabled = enabled;
+            PlayerPrefs.SetInt(KEY_RUNE_SELL_WARNING, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            Debug.Log($"[SettingsService] 룬 장착 무기 판매 경고 설정 변경: {enabled}");
         }
 
         public void SetScreenShake(bool enabled)

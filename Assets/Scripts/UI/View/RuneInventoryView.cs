@@ -45,6 +45,11 @@ namespace ElementalBlacksmithStory.UI
 
         private static readonly Comparison<RuneCardView> RuneSortComparer = CompareRuneCards;
 
+        private void Awake()
+        {
+            SetSearchActive(false);
+        }
+
         private static int CompareRuneCards(RuneCardView a, RuneCardView b)
         {
             if (a.IsFavorite != b.IsFavorite)
@@ -152,16 +157,28 @@ namespace ElementalBlacksmithStory.UI
             }
         }
         /// <summary>
-        /// 검색 오브젝트 활성화/비활성화 (닫기 버튼 포함)
+        /// 검색 오브젝트 활성화/비활성화 (닫기 버튼 및 초기화 버튼 포함)
         /// </summary>
         /// <param name="isActive"></param>
         public void SetSearchActive(bool isActive)
         {
-            if (_searchField != null && _searchButton != null && _closeButton != null)
+            ClearSearchInput();
+
+            if (_searchField != null)
             {
                 _searchField.gameObject.SetActive(isActive);
+            }
+            if (_searchButton != null)
+            {
                 _searchButton.gameObject.SetActive(!isActive);
+            }
+            if (_closeButton != null)
+            {
                 _closeButton.gameObject.SetActive(isActive);
+            }
+            if (_clearButton != null)
+            {
+                _clearButton.gameObject.SetActive(false);
             }
         }
 
@@ -170,10 +187,23 @@ namespace ElementalBlacksmithStory.UI
         /// </summary>
         public void ClearSearchInput()
         {
-            if (_searchField != null)
+            if (_searchField != null && !string.IsNullOrEmpty(_searchField.text))
             {
                 _searchField.text = string.Empty;
             }
+            UpdateClearButtonVisibility(string.Empty);
+            FilterByKeyword(string.Empty);
+        }
+
+        /// <summary>
+        /// 검색 입력값 유무에 따라 초기화 버튼 표시 여부를 갱신
+        /// </summary>
+        public void UpdateClearButtonVisibility(string keyword)
+        {
+            if (_clearButton == null) return;
+            bool isSearchOpen = _searchField != null && _searchField.gameObject.activeSelf;
+            bool hasInput = !string.IsNullOrEmpty(keyword);
+            _clearButton.gameObject.SetActive(isSearchOpen && hasInput);
         }
 
         /// <summary>

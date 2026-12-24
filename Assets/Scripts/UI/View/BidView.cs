@@ -43,10 +43,15 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private TextMeshProUGUI _highestBidPrice;
         [SerializeField] private TextMeshProUGUI _highestBidder;
         [SerializeField] private TextMeshProUGUI _remainingWallet;
+        [SerializeField] private TextMeshProUGUI _decreasePriceText;
+        [SerializeField] private TextMeshProUGUI _increasePriceText;
+        [SerializeField] private TextMeshProUGUI _priceBreakdownText;
         [SerializeField] private Button _increaseButton;
         [SerializeField] private Button _decreaseButton;
         [SerializeField] private RectTransform _auctionUI;
         [SerializeField] private RectTransform _bidUI;
+
+        public bool IsActivated => _bidUI != null && _bidUI.gameObject.activeSelf;
 
         private void Awake()
         {
@@ -118,19 +123,55 @@ namespace ElementalBlacksmithStory.UI
         {
             _itemName.SetText(itemName);
             _itemImage.sprite = itemImage;
-            _itemAmount.SetText(amount > 1 ? ZString.Format("x{0}", amount) : string.Empty);
+            if (amount > 1)
+            {
+                _itemAmount.SetTextFormat("x{0}", amount);
+            }
+            else
+            {
+                _itemAmount.SetText(string.Empty);
+            }
             LayoutRebuilder.ForceRebuildLayoutImmediate(_itemAmount.rectTransform);
         }
         public void SetHighestBid(string bidder = "", ulong price = 0, bool isMe = false)
         {
-            _highestBidder.SetText(ZString.Format("<color=white>상위 입찰자:</color> {0}", string.IsNullOrEmpty(bidder) ? "없음" : bidder == "player" ? "나" : bidder));
+            _highestBidder.SetTextFormat("<color=white>상위 입찰자:</color> {0}", string.IsNullOrEmpty(bidder) ? "없음" : bidder == "player" ? "나" : bidder);
             _highestBidder.color = isMe ? _goodColor : bidder == "" ? Color.white : _badColor;
-            _highestBidPrice.SetText(ZString.Format("<color=white>현재 입찰액:</color> {0}", CurrencyFormatHelper.FormatGold(price)));
+            _highestBidPrice.SetTextFormat("<color=white>현재 입찰액:</color> {0}", CurrencyFormatHelper.FormatGold(price));
             _highestBidPrice.color = isMe ? _goodColor : bidder == "" ? Color.white : _badColor;
         }
         public void SetBidPrice(ulong price)
         {
             _bidPrice.SetTextWithoutNotify(ZString.Format("{0:N0}", price));
+        }
+        public void SetPriceStep(ulong step)
+        {
+            string formattedStep = CurrencyFormatHelper.FormatGold(step);
+            if (_decreasePriceText != null)
+            {
+                _decreasePriceText.SetTextFormat("- {0}", formattedStep);
+            }
+            if (_increasePriceText != null)
+            {
+                _increasePriceText.SetTextFormat("+ {0}", formattedStep);
+            }
+        }
+        public void SetPriceBreakdown(ulong unitPrice, ulong totalPrice)
+        {
+            if (_priceBreakdownText != null)
+            {
+                _priceBreakdownText.SetTextFormat("개당 {0} · {1}",
+                    CurrencyFormatHelper.FormatGold(unitPrice),
+                    CurrencyFormatHelper.FormatGold(totalPrice));
+            }
+        }
+        public void SetRemainingWallet(ulong remainingMoney)
+        {
+            if (_remainingWallet != null)
+            {
+                _remainingWallet.SetTextFormat("<size=60%><sprite name=\"CoinSack\"></size>입찰 후 보유 {0}",
+                    CurrencyFormatHelper.FormatGold(remainingMoney));
+            }
         }
         public void SetInteract(bool canBid)
         {

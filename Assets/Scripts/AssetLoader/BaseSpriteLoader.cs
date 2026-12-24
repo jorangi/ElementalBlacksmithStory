@@ -56,6 +56,14 @@ namespace ElementalBlacksmithStory.Core
             }
         }
         /// <summary>
+        /// 메모리 캐시에 이미 로드된 스프라이트를 동기 조회
+        /// </summary>
+        public bool TryGetCachedSprite(uint id, out Sprite sprite)
+        {
+            return _cachedSprites.TryGetValue(id, out sprite) && sprite != null;
+        }
+
+        /// <summary>
         /// id를 사용하여 비동기적으로 스프라이트를 로드, 캐시에 있으면 즉시 반환
         /// </summary>
         /// <param name="id"></param>

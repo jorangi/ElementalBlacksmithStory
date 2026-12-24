@@ -133,15 +133,93 @@ namespace ElementalBlacksmithStory.Core
 
         public void Start()
         {
-            _currentWeapon = new Weapon(_weaponDatabase.Get(10001));
-            _acquireItemPublisher.Publish(new AcquireItemEvent(
-                weapon: _currentWeapon,
-                sender: "System",
-                reason: "Initial_Default"));
+            EquipDraftStarterWeapon(_playerData.LastStarterWeaponId);
+        }
 
-            _weaponChangePublisher.Publish(new ChangeWeaponEvent(_currentWeapon, 10001, 0));
-            cachedWeaponId = 10001;
+        private void EquipDraftStarterWeapon(uint requestedStarterWeaponId)
+        {
+            SO_WeaponData starterData = _weaponDatabase != null
+                ? _weaponDatabase.GetStarterWeaponOrDefault(requestedStarterWeaponId)
+                : null;
+            if (starterData == null)
+            {
+                Debug.LogWarning($"[EnhancementService] 기본 무기 데이터를 찾을 수 없습니다. RequestedId: {requestedStarterWeaponId}");
+                return;
+            }
+
+            Weapon previousDraft = (_currentWeapon != null && !_currentWeapon.IsOwned) ? _currentWeapon : null;
+
+            _playerData.SetLastStarterWeaponId(starterData.Id);
+            _currentWeapon = Weapon.CreateDraft(starterData);
+            cachedWeaponId = starterData.Id;
             RefreshEnhanceState(_currentWeapon);
+            _weaponChangePublisher.Publish(new ChangeWeaponEvent(_currentWeapon, starterData.Id, 0));
+
+            if (previousDraft != null && !ReferenceEquals(previousDraft, _currentWeapon))
+            {
+                previousDraft.Dispose();
+            }
+        }
+
+        private bool EnsureWeaponOwned(Weapon weapon, string reason)
+        {
+            if (weapon == null || weapon.IsOwned) return false;
+
+            weapon.PromoteToOwned();
+            if (!_equipmentInventory.Contains(weapon))
+            {
+                _acquireItemPublisher.Publish(new AcquireItemEvent(
+                    weapon: weapon,
+                    sender: "EnhancementService",
+                    reason: reason));
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 인벤토리의 고정 기본 무기 슬롯에서 선택한 기본 무기를 미소유 임시(+0) 상태로 모루에 올립니다.
+        /// </summary>
+        public void SelectStarterWeapon(uint starterWeaponId)
+        {
+            if (_weaponDatabase == null || !_weaponDatabase.IsStarterWeapon(starterWeaponId))
+            {
+                Debug.LogWarning($"[EnhancementService] 유효한 기본 무기 ID가 아닙니다: {starterWeaponId}");
+                return;
+            }
+
+            if (_currentWeapon != null && !_currentWeapon.IsOwned && _currentWeapon.WeaponId == starterWeaponId)
+            {
+                _playerData.SetLastStarterWeaponId(starterWeaponId);
+                return;
+            }
+
+            EquipDraftStarterWeapon(starterWeaponId);
+        }
+
+        /// <summary>
+        /// 인벤토리 등에서 선택한 보유 무기를 현재 모루 무기로 교체하고 관련 UI 상태를 동기화합니다.
+        /// </summary>
+        public void SelectWeapon(Weapon weapon)
+        {
+            if (weapon == null || weapon.Data == null) return;
+            if (ReferenceEquals(_currentWeapon, weapon)) return;
+
+            Weapon previousDraft = (_currentWeapon != null && !_currentWeapon.IsOwned) ? _currentWeapon : null;
+
+            if (weapon.BaseWeaponData != null && _weaponDatabase != null && _weaponDatabase.IsStarterWeapon(weapon.BaseWeaponData.Id))
+            {
+                _playerData.SetLastStarterWeaponId(weapon.BaseWeaponData.Id);
+            }
+
+            _currentWeapon = weapon;
+            cachedWeaponId = weapon.WeaponId;
+            RefreshEnhanceState(_currentWeapon);
+            _weaponChangePublisher.Publish(new ChangeWeaponEvent(_currentWeapon, weapon.WeaponId, 0));
+
+            if (previousDraft != null && !ReferenceEquals(previousDraft, _currentWeapon))
+            {
+                previousDraft.Dispose();
+            }
         }
 
         /// <summary>
@@ -206,10 +284,26 @@ namespace ElementalBlacksmithStory.Core
         public ulong GetEnhancedSellPrice(Weapon weapon)
         {
             if (weapon == null) return 0UL;
-            ulong basePrice = weapon.Price;
+            return ApplyEnhanceSellBonus(weapon.Price, weapon.EnhanceLevel);
+        }
+
+        /// <summary>
+        /// 빠른 판매 시 받게 될 금액 조회 (최근 거래가와 +N 보너스 반영, 최근 거래가 사용 횟수는 차감하지 않음)
+        /// </summary>
+        public ulong GetQuickSellPrice(Weapon weapon)
+        {
+            if (weapon == null) return 0UL;
+            ulong baseSellPrice = _playerData.TryPeekLatestPrice(weapon.WeaponId, out ulong latestPrice)
+                ? latestPrice
+                : weapon.Price;
+            return ApplyEnhanceSellBonus(baseSellPrice, weapon.EnhanceLevel);
+        }
+
+        private ulong ApplyEnhanceSellBonus(ulong baseSellPrice, int enhanceLevel)
+        {
             return _enhanceSettings != null
-                ? _enhanceSettings.CalculateEnhancedSellPrice(basePrice, weapon.EnhanceLevel)
-                : basePrice;
+                ? _enhanceSettings.CalculateEnhancedSellPrice(baseSellPrice, enhanceLevel)
+                : baseSellPrice;
         }
 
         /// <summary>
@@ -262,6 +356,10 @@ namespace ElementalBlacksmithStory.Core
             {
                 int step = _enhanceSettings != null ? _enhanceSettings.DefaultSuccessStep : SO_EnhanceSettings.DefaultEnhanceSuccessStep;
                 weapon.ApplyEnhanceSuccess(step);
+                if (!weapon.IsOwned && weapon.EnhanceLevel >= 1)
+                {
+                    EnsureWeaponOwned(weapon, "Enhance_FirstSuccess");
+                }
                 _soundPublisher.Publish(new PlaySoundEvent(40104));
                 Debug.Log($"[EnhancementService] +N 강화 성공 -> {weapon.DisplayName} (확률: {chance * 100f:0.#}%)");
             }
@@ -338,7 +436,7 @@ namespace ElementalBlacksmithStory.Core
             weapon.AddTotalCost(cost);
             totalCost += cost;
 
-            SO_WeaponData nextWeaponData = _weaponDatabase.Get(recipe.recipeOutcome.resultWeapon.Id) ?? recipe.recipeOutcome.resultWeapon;
+            SO_WeaponData nextWeaponData = _weaponDatabase.Get(recipe.recipeOutcome.resultWeapon.Id) != null ? _weaponDatabase.Get(recipe.recipeOutcome.resultWeapon.Id) : recipe.recipeOutcome.resultWeapon;
             weapon.ApplyEvolution(nextWeaponData);
 
             _recipeUnlockService.Unlock(recipe.Id);
@@ -882,19 +980,18 @@ namespace ElementalBlacksmithStory.Core
         /// </summary>
         public void QuickSell()
         {
-            if (_currentWeapon == null) return;
+            if (_currentWeapon == null || !_currentWeapon.IsOwned) return;
             ulong baseSellPrice = _playerData.TryConsumeLatestPrice(_currentWeapon.WeaponId, out ulong latestPrice)
                 ? latestPrice
                 : _currentWeapon.Price;
-            ulong price = _enhanceSettings != null
-                ? _enhanceSettings.CalculateEnhancedSellPrice(baseSellPrice, _currentWeapon.EnhanceLevel)
-                : baseSellPrice;
+            ulong price = ApplyEnhanceSellBonus(baseSellPrice, _currentWeapon.EnhanceLevel);
             // [임시] 테스트용: 판매가 0원이어도 빠른 판매가 동작하도록 차단 조건을 주석 처리
             // if (price == 0) return;
             uint[] runeIds = new uint[_currentWeapon.ActiveRuneSlotCount];
             for (int i = 0; i < runeIds.Length; i++)
             {
-                runeIds[i] = _currentWeapon.GetRune(i).ItemId;
+                Rune rune = _currentWeapon.GetRune(i);
+                runeIds[i] = rune != null ? rune.ItemId : 0u;
             }
             _quickSellPublisher.Publish(
                 new QuickSellCompleteEvent
@@ -915,16 +1012,7 @@ namespace ElementalBlacksmithStory.Core
 
             _playerData.EquipmentInventory.Remove(_currentWeapon);
 
-            _currentWeapon = new Weapon(_weaponDatabase.Get(10001));
-            cachedWeaponId = 10001;
-
-            _acquireItemPublisher.Publish(new AcquireItemEvent(
-                weapon: _currentWeapon,
-                sender: "EnhancementService",
-                reason: "Sell_Refund"));
-
-            RefreshEnhanceState(_currentWeapon);
-            _weaponChangePublisher.Publish(new ChangeWeaponEvent(_currentWeapon, 10001, 0));
+            EquipDraftStarterWeapon(_playerData.LastStarterWeaponId);
         }
 
         public void Dispose()

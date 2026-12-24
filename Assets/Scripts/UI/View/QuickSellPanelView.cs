@@ -114,23 +114,23 @@ namespace ElementalBlacksmithStory.UI
 
             _sellPrice.SetText(CurrencyFormatHelper.FormatGold(sellPrice));
             _accumulatedCost.SetText(CurrencyFormatHelper.FormatGold(accumulatedCost));
-            _profit.SetText(FormatSignedGold(benefit, true));
+            SetSignedGold(_profit, benefit, true);
 
             if (bestBenefit == benefit)
             {
                 _ifSell.SetActive(false);
                 _bestProfitTime.SetText(benefit > 0L ? "대단해요!" : "아쉽네요..");
-                _bestProfit.SetText(FormatSignedGold(benefit, false));
+                SetSignedGold(_bestProfit, benefit, false);
             }
             else
             {
                 _ifSell.SetActive(true);
-                _bestProfitTime.SetText(ZString.Format(bestBenefit > 0L ? "가장 이득이던 때는 +{0:N0}" : "가장 손실이 적을 때는 +{0:N0}", bestEnhance));
-                _bestProfit.SetText(FormatSignedGold(bestBenefit, false));
+                _bestProfitTime.SetTextFormat(bestBenefit > 0L ? "가장 이득이던 때는 +{0:N0}" : "가장 손실이 적을 때는 +{0:N0}", bestEnhance);
+                SetSignedGold(_bestProfit, bestBenefit, false);
             }
         }
 
-        private static string FormatSignedGold(long amount, bool highlightNegative)
+        private static void SetSignedGold(TMP_Text target, long amount, bool highlightNegative)
         {
             ulong absAmount = amount >= 0L
                 ? (ulong)amount
@@ -139,15 +139,15 @@ namespace ElementalBlacksmithStory.UI
             string formatted = CurrencyFormatHelper.FormatGold(absAmount);
             if (amount > 0L)
             {
-                return ZString.Format("+{0}", formatted);
+                target.SetTextFormat("+{0}", formatted);
+                return;
             }
             if (amount < 0L)
             {
-                return highlightNegative
-                    ? ZString.Format("<color=red>-{0}</color>", formatted)
-                    : ZString.Format("-{0}", formatted);
+                target.SetTextFormat(highlightNegative ? "<color=red>-{0}</color>" : "-{0}", formatted);
+                return;
             }
-            return formatted;
+            target.SetText(formatted);
         }
 
         public void Show()

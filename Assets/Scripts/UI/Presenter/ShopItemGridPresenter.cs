@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using ElementalBlacksmithStory.Inventory;
 using ElementalBlacksmithStory.UI.Strategy;
-using MessagePipe;
 using ObservableCollections;
 using R3;
 using UnityEngine;
@@ -18,6 +16,81 @@ namespace ElementalBlacksmithStory.UI
 {
     public class ShopItemGridPresenter : IAsyncStartable, IDisposable
     {
+        private sealed class SlotAdapter : IVirtualScrollAdapter
+        {
+            private readonly ShopItemGridPresenter _owner;
+            private readonly List<ShopItemView> _slotViews = new(16);
+            private readonly List<int> _slotDataIndices = new(16);
+            private readonly List<int> _slotBindVersions = new(16);
+
+            public SlotAdapter(ShopItemGridPresenter owner)
+            {
+                _owner = owner;
+            }
+
+            public int ItemCount => _owner._displayedItems.Count;
+
+            public void OnSlotCreated(int slotIndex, GameObject slotObject)
+            {
+                var itemView = slotObject != null ? slotObject.GetComponent<ShopItemView>() : null;
+                if (itemView != null)
+                {
+                    itemView.OnClickAsObservable()
+                        .ThrottleFirst(TimeSpan.FromMilliseconds(200))
+                        .Subscribe((adapter: this, slotIndex), static (_, state) =>
+                        {
+                            if ((uint)state.slotIndex < (uint)state.adapter._slotDataIndices.Count)
+                            {
+                                int dataIndex = state.adapter._slotDataIndices[state.slotIndex];
+                                if ((uint)dataIndex < (uint)state.adapter._owner._displayedItems.Count)
+                                {
+                                    state.adapter._owner._strategy?.OnItemClicked(state.adapter._owner._displayedItems[dataIndex]);
+                                }
+                            }
+                        })
+                        .AddTo(_owner._disposables);
+                }
+
+                while (_slotViews.Count <= slotIndex)
+                {
+                    _slotViews.Add(null);
+                    _slotDataIndices.Add(-1);
+                    _slotBindVersions.Add(0);
+                }
+
+                _slotViews[slotIndex] = itemView;
+                _slotDataIndices[slotIndex] = -1;
+                _slotBindVersions[slotIndex] = 0;
+            }
+
+            public void OnSlotBind(int slotIndex, int dataIndex)
+            {
+                if ((uint)slotIndex >= (uint)_slotViews.Count || (uint)dataIndex >= (uint)_owner._displayedItems.Count)
+                {
+                    return;
+                }
+
+                ShopItemView itemView = _slotViews[slotIndex];
+                if (itemView == null) return;
+
+                _slotDataIndices[slotIndex] = dataIndex;
+                int bindVersion = ++_slotBindVersions[slotIndex];
+                _owner.BindSlot(this, slotIndex, itemView, _owner._displayedItems[dataIndex], bindVersion);
+            }
+
+            public bool IsCurrentBind(int slotIndex, int bindVersion)
+            {
+                return (uint)slotIndex < (uint)_slotBindVersions.Count && _slotBindVersions[slotIndex] == bindVersion;
+            }
+
+            public void Clear()
+            {
+                _slotViews.Clear();
+                _slotDataIndices.Clear();
+                _slotBindVersions.Clear();
+            }
+        }
+
         private IShopModeStrategy _strategy;
         private readonly PlayerData _playerData;
         private readonly ShopItemGridView _view;
@@ -31,11 +104,11 @@ namespace ElementalBlacksmithStory.UI
         private readonly ShopCartPresenter _shopCartPresenter;
         private readonly ShopService _shopService;
         private readonly TradingPostService _tradingPostService;
-        private readonly Dictionary<uint, ShopItemView> _displayItems = new();
-        private readonly Dictionary<uint, IShopItem> _displayedShopItems = new();
-        private readonly Dictionary<uint, IDisposable> _itemDisposables = new();
+        private readonly List<IShopItem> _displayedItems = new(64);
+        private readonly Dictionary<uint, int> _idToIndex = new(64);
         private readonly CompositeDisposable _disposables = new();
-        private IDisposable _registerCardDisposable;
+        private readonly SlotAdapter _shopAdapter;
+        private readonly SlotAdapter _bargainAdapter;
         private bool _isSellMode = false;
         private bool _isInitialized = false;
         private CancellationTokenSource _refreshCts;
@@ -73,6 +146,9 @@ namespace ElementalBlacksmithStory.UI
             _shopService = shopService;
             _tradingPostService = tradingPostService;
 
+            _shopAdapter = new SlotAdapter(this);
+            _bargainAdapter = new SlotAdapter(this);
+
             playerData.Money.Subscribe(this, static (_, self) =>
             {
                 self.UpdateAllItemsAffordability();
@@ -84,6 +160,7 @@ namespace ElementalBlacksmithStory.UI
                     self.UpdateAllItemsAffordability();
                 })
                 .AddTo(_disposables);
+
             _tradingPostService.OnCustomerArrived
                 .Subscribe(this, static (data, self) =>
                 {
@@ -109,16 +186,18 @@ namespace ElementalBlacksmithStory.UI
                 {
                     self.OnBargainCustomerChanged(data.itemId);
                 }).AddTo(_disposables);
+
             _tradingPostService.HighestBids.CollectionChanged += OnHighestBidsChanged;
+
             // 재료 인벤토리 수량 변경 시 실시간 그리드 갱신
             _materialInventory?.OnItemCountChangedAsObservable
-                    .Subscribe(this, static (item, self) => self.OnMaterialCountChanged(item))
-                    .AddTo(_disposables);
+                .Subscribe(this, static (item, self) => self.OnMaterialCountChanged(item))
+                .AddTo(_disposables);
 
             // 룬 인벤토리 수량 변경 시 실시간 그리드 갱신
             _runeInventory?.OnItemCountChangedAsObservable
-                    .Subscribe(this, static (item, self) => self.OnRuneCountChanged(item))
-                    .AddTo(_disposables);
+                .Subscribe(this, static (item, self) => self.OnRuneCountChanged(item))
+                .AddTo(_disposables);
 
             // 장비(무기) 인벤토리 변경 시 실시간 그리드 갱신
             if (_equipmentInventory != null)
@@ -130,7 +209,7 @@ namespace ElementalBlacksmithStory.UI
                         if (!self._isSellMode || weapon == null) return;
                         if (self._categoryFilter == null || self._categoryFilter(weapon))
                         {
-                            self.AddItem(weapon).Forget();
+                            self.AddItem(weapon);
                         }
                     })
                     .AddTo(_disposables);
@@ -158,16 +237,24 @@ namespace ElementalBlacksmithStory.UI
                     }
                 })
                 .AddTo(_disposables);
+
+            _view.OnRegisterCardClicked
+                .ThrottleFirst(TimeSpan.FromMilliseconds(200))
+                .Subscribe(this, static (_, self) =>
+                {
+                    if (self._strategy is IItemRegisterableShopMode registerStrategy)
+                    {
+                        registerStrategy.OnRegisterCardClicked();
+                    }
+                })
+                .AddTo(_disposables);
         }
 
         private void OnBargainCustomerChanged(uint itemId)
         {
-            if (_displayItems.TryGetValue(itemId, out var view) && _displayedShopItems.TryGetValue(itemId, out var item))
+            if (_strategy is BargainModeStrategy && _idToIndex.TryGetValue(itemId, out int index))
             {
-                if (_strategy != null && _strategy.IsBargainCard)
-                {
-                    view.SetPrice(_strategy.GetPrice(item));
-                }
+                _view.RefreshItem(index);
             }
         }
 
@@ -175,24 +262,23 @@ namespace ElementalBlacksmithStory.UI
         {
             UpdateAllItemsAffordability();
         }
+
         public void SetInteractionStrategy(IShopModeStrategy strategy)
         {
             _strategy = strategy;
             if (_isInitialized) RefreshGridAsync().Forget();
         }
-        private bool UpdateDisplayedPocketAmounts(uint itemId, uint count)
+
+        private bool UpdateDisplayedPocketAmounts(uint itemId)
         {
             bool updated = false;
-            foreach (var kvp in _displayedShopItems)
+            for (int i = 0; i < _displayedItems.Count; i++)
             {
-                var item = kvp.Value;
+                var item = _displayedItems[i];
                 if (item == null || item.ItemId != itemId) continue;
 
-                if (_displayItems.TryGetValue(kvp.Key, out var viewItem) && viewItem != null)
-                {
-                    viewItem.SetAmountInPocket(count);
-                    updated = true;
-                }
+                _view.RefreshItem(i);
+                updated = true;
             }
             return updated;
         }
@@ -207,18 +293,18 @@ namespace ElementalBlacksmithStory.UI
                 {
                     RemoveItem(data.item.Id);
                 }
-                else if (!UpdateDisplayedPocketAmounts(data.item.Id, data.count))
+                else if (!UpdateDisplayedPocketAmounts(data.item.Id))
                 {
                     var item = new MaterialShopItem(data.item, data.count);
                     if (_categoryFilter == null || _categoryFilter(item))
                     {
-                        AddItem(item).Forget();
+                        AddItem(item);
                     }
                 }
                 return;
             }
 
-            UpdateDisplayedPocketAmounts(data.item.Id, data.count);
+            UpdateDisplayedPocketAmounts(data.item.Id);
         }
 
         private void OnRuneCountChanged((SO_RuneData item, uint count) data)
@@ -231,18 +317,18 @@ namespace ElementalBlacksmithStory.UI
                 {
                     RemoveItem(data.item.Id);
                 }
-                else if (!UpdateDisplayedPocketAmounts(data.item.Id, data.count))
+                else if (!UpdateDisplayedPocketAmounts(data.item.Id))
                 {
                     var item = new Rune(data.item);
                     if (_categoryFilter == null || _categoryFilter(item))
                     {
-                        AddItem(item).Forget();
+                        AddItem(item);
                     }
                 }
                 return;
             }
 
-            UpdateDisplayedPocketAmounts(data.item.Id, data.count);
+            UpdateDisplayedPocketAmounts(data.item.Id);
         }
 
         public async UniTask StartAsync(CancellationToken ct = default)
@@ -250,14 +336,17 @@ namespace ElementalBlacksmithStory.UI
             _isInitialized = true;
             await UniTask.CompletedTask;
         }
+
         public void OpenShop()
         {
             StartRefreshTimer();
         }
+
         public void HideShop()
         {
             StopRefreshTimer();
         }
+
         /// <summary>
         /// 구매/판매 모드 전환
         /// </summary>
@@ -299,24 +388,28 @@ namespace ElementalBlacksmithStory.UI
             try
             {
                 if (_strategy == null) return;
+
+                bool isBargain = _strategy.IsBargainCard;
+                _view.SetBargainMode(isBargain, isBargain ? _bargainAdapter : _shopAdapter);
+
                 _itemBuffer.Clear();
                 await _strategy.GetDisplayItemAsync(_itemBuffer, _isSellMode, ct);
-                int createdCount = 0;
+                ct.ThrowIfCancellationRequested();
+
                 for (int i = 0; i < _itemBuffer.Count; i++)
                 {
-                    ct.ThrowIfCancellationRequested();
                     var item = _itemBuffer[i];
-
+                    if (item == null) continue;
                     if (_categoryFilter != null && !_categoryFilter(item)) continue;
+                    if (_idToIndex.ContainsKey(item.Id)) continue;
 
-                    await AddItem(item);
-                    createdCount++;
-                    if (createdCount % 4 == 0 && i + 1 < _itemBuffer.Count)
-                    {
-                        await UniTask.Yield(ct);
-                    }
+                    _idToIndex[item.Id] = _displayedItems.Count;
+                    _displayedItems.Add(item);
                 }
-                if (_strategy is ITimedShopMode timedShopMode)
+
+                _view.Refresh(resetScroll: true, trailingIndex: _displayedItems.Count);
+
+                if (_strategy is ITimedShopMode)
                 {
                     _view.ShowRefreshButton();
                     _view.SetRefreshButtonInteractable(_strategy is IRefreshableShopMode);
@@ -326,16 +419,9 @@ namespace ElementalBlacksmithStory.UI
                     _view.HideRefreshButton();
                 }
 
-                if (_strategy is IItemRegisterableShopMode bargainStrategy)
+                if (_strategy is IItemRegisterableShopMode)
                 {
-                    var registerCard = _view.CreateRegisterCard();
-                    if (registerCard != null)
-                    {
-                        _registerCardDisposable?.Dispose();
-                        _registerCardDisposable = registerCard.OnClickAsObservable()
-                            .ThrottleFirst(TimeSpan.FromMilliseconds(200))
-                            .Subscribe(bargainStrategy, static (_, strategy) => strategy.OnRegisterCardClicked());
-                    }
+                    _view.ShowRegisterCard(_displayedItems.Count);
                 }
             }
             catch (OperationCanceledException)
@@ -343,164 +429,249 @@ namespace ElementalBlacksmithStory.UI
                 // 빠른 탭 전환 등으로 취소된 경우 무시
             }
         }
-        public async UniTask AddItem(IShopItem item)
+
+        public void AddItem(IShopItem item)
         {
-            Sprite icon = null;
-            bool isUniqueItem = false;
-            switch (item.Category)
+            if (item == null) return;
+
+            if (_idToIndex.TryGetValue(item.Id, out int existingIndex))
             {
-                case ShopItemCategory.Sword:
-                case ShopItemCategory.Bow:
-                    icon = await _weaponSpriteLoader.GetSprite(item.ItemId);
-                    isUniqueItem = true;
-                    break;
-                case ShopItemCategory.Material:
-                    icon = await _materialSpriteLoader.GetSprite(item.ItemId);
-                    isUniqueItem = false;
-                    break;
-                case ShopItemCategory.Rune:
-                    icon = await _runeSpriteLoader.GetSprite(item.ItemId);
-                    isUniqueItem = false;
-                    break;
-                default:
-                    Debug.LogError($"[ShopItemGridPresenter]: {item.ItemId} ({item.Category})은 유효한 카테고리가 아닙니다.");
-                    return;
+                _displayedItems[existingIndex] = item;
+                _view.RefreshItem(existingIndex);
+                return;
             }
 
-            bool isBargain = _strategy?.IsBargainCard ?? false;
-            ulong price = _strategy != null ? _strategy.GetPrice(item) : item.Value;
-            uint bundleCount = _strategy != null ? _strategy.GetBundleCount(item) : 1;
-            ShopItemView itemView = _view.CreateItem(item.Id, item.Name, price, icon, isUniqueItem, isBargain, bundleCount);
-            if (itemView == null) return;
-
-            if (item is Weapon weapon)
-            {
-                await SetupWeaponRuneSlotsAsync(weapon, itemView);
-            }
-            bool canInteract = _strategy?.CanInteract(item) ?? true;
-            itemView.SetInteractable(canInteract);
-            if (_itemDisposables.TryGetValue(item.Id, out var prevDisp))
-            {
-                prevDisp.Dispose();
-                _itemDisposables.Remove(item.Id);
-            }
-            var clickSub = itemView.OnClickAsObservable()
-                .ThrottleFirst(TimeSpan.FromMilliseconds(200))
-                .Subscribe((this, item), static (_, state) =>
-                {
-                    state.Item1._strategy?.OnItemClicked(state.item);
-                });
-            _itemDisposables[item.Id] = clickSub;
-
-            if (!isUniqueItem)
-            {
-                if (item is MaterialShopItem materialItem && materialItem.Data != null && _materialInventory != null)
-                {
-                    uint currentCount = _materialInventory.GetCount(materialItem.Data);
-                    itemView.SetAmountInPocket(currentCount);
-                }
-                else if (item is Rune runeItem && runeItem.Data != null && _runeInventory != null)
-                {
-                    uint currentCount = _runeInventory.GetCount(runeItem.Data);
-                    itemView.SetAmountInPocket(currentCount);
-                }
-            }
-
-            _displayedShopItems[item.Id] = item;
-            _displayItems[item.Id] = itemView;
+            _idToIndex[item.Id] = _displayedItems.Count;
+            _displayedItems.Add(item);
+            _view.NotifyItemAppended(_displayedItems.Count);
         }
 
         public void RemoveItem(uint id)
         {
-            if (_itemDisposables.TryGetValue(id, out var disp))
+            if (!_idToIndex.TryGetValue(id, out int index)) return;
+
+            _idToIndex.Remove(id);
+            _displayedItems.RemoveAt(index);
+
+            for (int i = index; i < _displayedItems.Count; i++)
             {
-                disp.Dispose();
-                _itemDisposables.Remove(id);
+                _idToIndex[_displayedItems[i].Id] = i;
             }
 
-            _displayedShopItems.Remove(id);
-            _displayItems.Remove(id);
-            _view.RemoveItem(id);
+            _view.Refresh(resetScroll: false, trailingIndex: _displayedItems.Count);
         }
 
         private void UpdateAllItemsAffordability()
         {
-            if (_isSellMode)
+            if (_displayedItems.Count == 0) return;
+            _view.Refresh(resetScroll: false, trailingIndex: _displayedItems.Count);
+        }
+
+        private void BindSlot(SlotAdapter adapter, int slotIndex, ShopItemView itemView, IShopItem item, int bindVersion)
+        {
+            if (item == null) return;
+
+#if UNITY_EDITOR
+            itemView.gameObject.name = $"{item.Name}_{item.Id}";
+#endif
+            bool isUniqueItem = item.Category == ShopItemCategory.Sword || item.Category == ShopItemCategory.Bow;
+            ulong price = _strategy != null ? _strategy.GetPrice(item) : item.Value;
+            uint bundleCount = _strategy != null ? _strategy.GetBundleCount(item) : 1u;
+
+            bool iconCached = TryGetCachedItemIcon(item, out Sprite icon);
+            itemView.SetData(item.Id, item.Name, price, icon, isUniqueItem, bundleCount);
+
+            if (isUniqueItem)
             {
-                foreach (var kvp in _displayItems)
-                {
-                    if (kvp.Value != null)
-                    {
-                        kvp.Value.SetInteractable(true);
-                    }
-                }
-                return;
+                ElementType primaryElement = GetPrimaryElement(item);
+                itemView.SetElemental(primaryElement, _view.ResolveElementIcon(primaryElement));
             }
+            else
+            {
+                itemView.SetElemental(ElementType.None, null);
+                itemView.SetAmountInPocket(GetPocketAmount(item));
+            }
+
+            bool canInteract = ResolveInteractable(item, isUniqueItem, price);
+            itemView.SetInteractable(canInteract);
+
+            bool highlightBase = !_isSellMode
+                && _tradingPostService.HighestBids.TryGetValue(item.Id, out var bidContext)
+                && bidContext.Bidder == "player";
+            itemView.SetBaseColor(highlightBase);
+
+            if (itemView is BargainItemView bargainView && _strategy is BargainModeStrategy bargainStrategy)
+            {
+                bargainView.SetCustomerCount(bargainStrategy.GetCustomerCount(item));
+            }
+
+            bool runesMissing = false;
+            if (item is Weapon weapon)
+            {
+                runesMissing = !ApplyCachedWeaponRunes(weapon, itemView);
+            }
+
+            if (!iconCached || runesMissing)
+            {
+                LoadMissingSpritesAsync(adapter, slotIndex, itemView, item, !iconCached, runesMissing, bindVersion).Forget();
+            }
+        }
+
+        private bool ResolveInteractable(IShopItem item, bool isUniqueItem, ulong price)
+        {
+            if (_isSellMode) return true;
+            if (_strategy != null) return _strategy.CanInteract(item);
 
             ulong availableMoney = _shopCartPresenter != null
                 ? _shopCartPresenter.ExpectedRemainingMoney
                 : (_shopService != null ? _playerData.Money.CurrentValue : 0);
+            bool inCartAlready = isUniqueItem && _shopCartPresenter != null && _shopCartPresenter.ContainsCartItem(item.Id);
+            return !inCartAlready && availableMoney >= price;
+        }
 
-            foreach (var kvp in _displayItems)
+        private uint GetPocketAmount(IShopItem item)
+        {
+            if (item is MaterialShopItem materialItem && materialItem.Data != null && _materialInventory != null)
             {
-                var view = kvp.Value;
-                if (view == null) continue;
-                if (_tradingPostService.HighestBids.TryGetValue(kvp.Key, out var bidContext)) view.SetBaseColor(bidContext.Bidder == "player");
-                if (_displayedShopItems.TryGetValue(kvp.Key, out var item))
-                {
-                    if (_strategy != null)
-                    {
-                        view.SetPrice(_strategy.GetPrice(item));
-                        view.SetInteractable(_strategy.CanInteract(item));
-                        continue;
-                    }
-                }
+                return _materialInventory.GetCount(materialItem.Data);
+            }
+            if (item is Rune runeItem && runeItem.Data != null && _runeInventory != null)
+            {
+                return _runeInventory.GetCount(runeItem.Data);
+            }
+            return 0u;
+        }
 
-                bool inCartAlready = view.IsUniqueItem && _shopCartPresenter != null && _shopCartPresenter.ContainsCartItem(kvp.Key);
-                view.SetInteractable(!inCartAlready && availableMoney >= view.Price);
+        private static ElementType GetPrimaryElement(IShopItem item)
+        {
+            if (item is Weapon weapon)
+            {
+                SO_WeaponData weaponData = weapon.Data != null ? weapon.Data : weapon.BaseWeaponData;
+                if (weaponData != null && weaponData.elementTypes != null && weaponData.elementTypes.Count > 0)
+                {
+                    return weaponData.elementTypes[0];
+                }
+            }
+            return ElementType.None;
+        }
+
+        private bool TryGetCachedItemIcon(IShopItem item, out Sprite icon)
+        {
+            switch (item.Category)
+            {
+                case ShopItemCategory.Sword:
+                case ShopItemCategory.Bow:
+                    return _weaponSpriteLoader.TryGetCachedSprite(item.ItemId, out icon);
+                case ShopItemCategory.Material:
+                    return _materialSpriteLoader.TryGetCachedSprite(item.ItemId, out icon);
+                case ShopItemCategory.Rune:
+                    return _runeSpriteLoader.TryGetCachedSprite(item.ItemId, out icon);
+                default:
+                    icon = null;
+                    return true;
             }
         }
 
-        private async UniTask SetupWeaponRuneSlotsAsync(Weapon weapon, ShopItemView itemView, CancellationToken ct = default)
+        private bool ApplyCachedWeaponRunes(Weapon weapon, ShopItemView itemView)
         {
-            if (weapon == null || itemView == null) return;
-
-            int slotCount = weapon.RuneSlot;
+            int slotCount = Mathf.Clamp(weapon.ActiveRuneSlotCount, 0, Weapon.MaxRuneSlotCount);
             Sprite r0 = null;
             Sprite r1 = null;
             Sprite r2 = null;
+            bool allCached = true;
 
-            if (slotCount > 0 && weapon.Runes.Count > 0 && weapon.Runes[0] != null)
+            var runes = weapon.Runes;
+            if (runes != null)
             {
-                r0 = await _runeSpriteLoader.GetSprite(weapon.Runes[0].Id);
-            }
-            if (slotCount > 1 && weapon.Runes.Count > 1 && weapon.Runes[1] != null)
-            {
-                r1 = await _runeSpriteLoader.GetSprite(weapon.Runes[1].Id);
-            }
-            if (slotCount > 2 && weapon.Runes.Count > 2 && weapon.Runes[2] != null)
-            {
-                r2 = await _runeSpriteLoader.GetSprite(weapon.Runes[2].Id);
+                if (slotCount > 0 && runes.Count > 0 && runes[0] != null && runes[0].ItemId != 0u)
+                {
+                    if (!_runeSpriteLoader.TryGetCachedSprite(runes[0].ItemId, out r0)) allCached = false;
+                }
+                if (slotCount > 1 && runes.Count > 1 && runes[1] != null && runes[1].ItemId != 0u)
+                {
+                    if (!_runeSpriteLoader.TryGetCachedSprite(runes[1].ItemId, out r1)) allCached = false;
+                }
+                if (slotCount > 2 && runes.Count > 2 && runes[2] != null && runes[2].ItemId != 0u)
+                {
+                    if (!_runeSpriteLoader.TryGetCachedSprite(runes[2].ItemId, out r2)) allCached = false;
+                }
             }
 
             itemView.SetRuneSlots(slotCount, r0, r1, r2);
+            return allCached;
+        }
+
+        private async UniTaskVoid LoadMissingSpritesAsync(
+            SlotAdapter adapter,
+            int slotIndex,
+            ShopItemView itemView,
+            IShopItem item,
+            bool loadIcon,
+            bool loadRunes,
+            int bindVersion)
+        {
+            CancellationToken ct = _refreshCts != null ? _refreshCts.Token : CancellationToken.None;
+            try
+            {
+                if (loadIcon)
+                {
+                    Sprite icon = null;
+                    switch (item.Category)
+                    {
+                        case ShopItemCategory.Sword:
+                        case ShopItemCategory.Bow:
+                            icon = await _weaponSpriteLoader.GetSprite(item.ItemId, ct);
+                            break;
+                        case ShopItemCategory.Material:
+                            icon = await _materialSpriteLoader.GetSprite(item.ItemId, ct);
+                            break;
+                        case ShopItemCategory.Rune:
+                            icon = await _runeSpriteLoader.GetSprite(item.ItemId, ct);
+                            break;
+                    }
+
+                    if (!adapter.IsCurrentBind(slotIndex, bindVersion) || itemView == null) return;
+                    itemView.SetIcon(icon);
+                }
+
+                if (loadRunes && item is Weapon weapon)
+                {
+                    int slotCount = Mathf.Clamp(weapon.ActiveRuneSlotCount, 0, Weapon.MaxRuneSlotCount);
+                    Sprite r0 = null;
+                    Sprite r1 = null;
+                    Sprite r2 = null;
+
+                    var runes = weapon.Runes;
+                    if (runes != null)
+                    {
+                        if (slotCount > 0 && runes.Count > 0 && runes[0] != null && runes[0].ItemId != 0u)
+                        {
+                            r0 = await _runeSpriteLoader.GetSprite(runes[0].ItemId, ct);
+                        }
+                        if (slotCount > 1 && runes.Count > 1 && runes[1] != null && runes[1].ItemId != 0u)
+                        {
+                            r1 = await _runeSpriteLoader.GetSprite(runes[1].ItemId, ct);
+                        }
+                        if (slotCount > 2 && runes.Count > 2 && runes[2] != null && runes[2].ItemId != 0u)
+                        {
+                            r2 = await _runeSpriteLoader.GetSprite(runes[2].ItemId, ct);
+                        }
+                    }
+
+                    if (!adapter.IsCurrentBind(slotIndex, bindVersion) || itemView == null) return;
+                    itemView.SetRuneSlots(slotCount, r0, r1, r2);
+                }
+            }
+            catch (OperationCanceledException) { }
         }
 
         public void ClearItems()
         {
-            foreach (var disp in _itemDisposables.Values)
-            {
-                disp.Dispose();
-            }
-            _itemDisposables.Clear();
-
-            _registerCardDisposable?.Dispose();
-            _registerCardDisposable = null;
-
-            _displayedShopItems.Clear();
-            _displayItems.Clear();
+            _displayedItems.Clear();
+            _idToIndex.Clear();
             _view.Clear();
         }
+
         private void StartRefreshTimer()
         {
             _timerDisposable?.Dispose();
@@ -523,11 +694,13 @@ namespace ElementalBlacksmithStory.UI
                     }
                 });
         }
+
         private void StopRefreshTimer()
         {
             _timerDisposable?.Dispose();
             _timerDisposable = null;
         }
+
         public void Dispose()
         {
             _refreshCts?.Cancel();
@@ -536,6 +709,8 @@ namespace ElementalBlacksmithStory.UI
 
             StopRefreshTimer();
             ClearItems();
+            _shopAdapter.Clear();
+            _bargainAdapter.Clear();
             _tradingPostService.HighestBids.CollectionChanged -= OnHighestBidsChanged;
             _disposables.Dispose();
         }
