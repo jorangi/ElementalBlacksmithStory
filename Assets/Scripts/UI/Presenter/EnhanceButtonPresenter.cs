@@ -11,6 +11,7 @@ using VContainer.Unity;
 
 namespace ElementalBlacksmithStory.UI
 {
+    [Obsolete("ForgePresenter에 통합됨")]
     public class EnhanceButtonPresenter : IStartable, IDisposable
     {
         private readonly EnhanceButtonView _view;

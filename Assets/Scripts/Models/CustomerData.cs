@@ -23,13 +23,21 @@ namespace ElementalBlacksmithStory.Data
         private readonly int _lifetime; // 거래 신청리스트에 얼마동안 잔류할지
         private readonly float _patienceNoise;
         private readonly float _interpolationNoise;
+        private readonly float _arrivedTime;
         private string _name;
+        private string _displayName;
         private readonly Sprite _sprite;
         private int _bargainCount = 0;
 
         public ulong FirstOfferPrice { get => _firstOfferPrice; }
         public ulong CurrentPrice { get => _currentPrice; }
         public string Name { get => _name; }
+        /// <summary>
+        /// 그룹 칭호와 이름을 합친 표시용 이름
+        /// </summary>
+        public string DisplayName => _displayName ??= Group == null || string.IsNullOrEmpty(Group._customerGroupTitle)
+            ? _name
+            : Group._customerGroupTitle + " " + _name;
         public Sprite Sprite { get => _sprite; }
         public ulong EstimatePrice { get => _estimatePrice; }
         public float Interpolation { get => _interpolation; }
@@ -38,6 +46,10 @@ namespace ElementalBlacksmithStory.Data
         public float InterpolationNoise { get => _interpolationNoise; }
         public IShopItem Item { get => _item; }
         public int Lifetime { get => _lifetime; }
+        /// <summary>
+        /// 퇴장까지 남은 시간(초). 체류 타이머와 같은 게임 시간을 기준으로 합니다.
+        /// </summary>
+        public int RemainingSeconds => Mathf.Max(0, Mathf.CeilToInt(_lifetime - (Time.time - _arrivedTime)));
         public int BargainCount { get => _bargainCount; }
         public CustomerData(SO_CustomerGroup group, IShopItem item)
         {
@@ -52,6 +64,7 @@ namespace ElementalBlacksmithStory.Data
             _patienceNoise = UnityEngine.Random.Range(0.85f, 1.15f);
             _interpolationNoise = UnityEngine.Random.Range(0.85f, 1.15f);
             _lifetime = 10 * UnityEngine.Random.Range(group._minTimer, group._maxTimer); // 랜덤 타이머 * 10 = 최소 50초~50분
+            _arrivedTime = Time.time;
             _name = (group._customerNames != null && group._customerNames.Count > 0)
                 ? group._customerNames[UnityEngine.Random.Range(0, group._customerNames.Count)]
                 : group._customerGroupName;
@@ -62,6 +75,7 @@ namespace ElementalBlacksmithStory.Data
         public void SetCustomerName(string name)
         {
             _name = name;
+            _displayName = null;
         }
         public ulong Bargain(ulong price)
         {

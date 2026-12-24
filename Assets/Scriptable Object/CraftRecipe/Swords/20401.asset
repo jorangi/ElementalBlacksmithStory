@@ -12,8 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2ebc671e09e4f09479d24550860a548e, type: 3}
   m_Name: 20401
   m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_CraftRecipe
-  recipeName: "\uD53C \uBB3B\uC740 \uB0A0\uBD99\uC774 \uC81C\uC791\uBC95"
   recipeMaterials:
+  - material: {fileID: 11400000, guid: 5e93ec8cc4b75b44bb761d18be72e585, type: 2}
+    count: 1
   - material: {fileID: 11400000, guid: e138cd3f6b257a848a7aa957e5985189, type: 2}
     count: 1
   - material: {fileID: 11400000, guid: 1cf25c536c2c5a34887243be5733e406, type: 2}

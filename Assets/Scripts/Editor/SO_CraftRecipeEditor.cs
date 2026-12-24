@@ -50,14 +50,19 @@ namespace ElementalBlacksmithStory.Editor
 
             EditorGUILayout.Space(8);
 
-            DrawWeaponFieldWithSearch("제작 성공", _resultWeaponProp);
-            DrawWeaponFieldWithSearch("제작 실패", _failWeaponProp);
-
-            var chanceProp = _recipeOutcomeProp.FindPropertyRelative("chance");
-            EditorGUILayout.PropertyField(chanceProp, new GUIContent("성공 확률"));
+            DrawWeaponFieldWithSearch("진화 결과 무기", _resultWeaponProp);
             EditorGUILayout.Space(8);
 
-            EditorGUILayout.PropertyField(_recipeMaterialsProp, new GUIContent("재료"), true);
+            EditorGUILayout.PropertyField(_recipeMaterialsProp, new GUIContent("진화 재료"), true);
+
+            EditorGUILayout.Space(8);
+            EditorGUILayout.LabelField("[Deprecated] 구버전 강화 필드 (진화 확정화로 미사용)", EditorStyles.miniBoldLabel);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                DrawWeaponFieldWithSearch("[Deprecated] 제작 실패", _failWeaponProp);
+                var chanceProp = _recipeOutcomeProp.FindPropertyRelative("chance");
+                EditorGUILayout.PropertyField(chanceProp, new GUIContent("[Deprecated] 성공 확률"));
+            }
             serializedObject.ApplyModifiedProperties();
         }
 
@@ -83,15 +88,4 @@ namespace ElementalBlacksmithStory.Editor
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
 #endif

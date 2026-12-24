@@ -1,6 +1,8 @@
 using System;
 using System.Threading;
+using Cysharp.Text;
 using Cysharp.Threading.Tasks;
+using ElementalBlacksmithStory.Core;
 using LitMotion;
 using LitMotion.Extensions;
 using R3;
@@ -26,6 +28,8 @@ namespace ElementalBlacksmithStory.UI
         /// 룬 합성 UI
         /// </summary>
         [SerializeField] RectTransform _runeSynthesisUI;
+        [SerializeField] TextMeshProUGUI _inputtedRuneText;
+        [SerializeField] private TextMeshProUGUI _synthesizeCostText;
         /// <summary>
         /// 룬 전체 UI
         /// </summary>
@@ -193,6 +197,26 @@ namespace ElementalBlacksmithStory.UI
             }
             runeIcons[socketIndex].enabled = sprite != null;
             runeIcons[socketIndex].sprite = sprite;
+        }
+        /// <summary>
+        /// 투입된 재료 룬 수량 텍스트 갱신
+        /// </summary>
+        public void SetInputtedRuneCount(int currentCount, int maxCount)
+        {
+            if (_inputtedRuneText != null)
+            {
+                _inputtedRuneText.SetTextFormat("재료 룬 {0} / {1}", currentCount, maxCount);
+            }
+        }
+        /// <summary>
+        /// 룬 합성 비용 텍스트 갱신
+        /// </summary>
+        public void SetSynthesizeCost(ulong cost)
+        {
+            if (_synthesizeCostText != null)
+            {
+                _synthesizeCostText.SetText(CurrencyFormatHelper.FormatGoldWithIcon(cost));
+            }
         }
         private void OnDestroy()
         {

@@ -33,15 +33,21 @@ namespace ElementalBlacksmithStory.UI
             ? weaponTreePanel.activeSelf
             : (scrollRect != null ? scrollRect.gameObject.activeInHierarchy : gameObject.activeInHierarchy);
 
-        public void Hide()
+        public void Show() => SetPanelActive(true);
+
+        public void Hide() => SetPanelActive(false);
+
+        public void Toggle() => SetPanelActive(!IsActivated);
+
+        private void SetPanelActive(bool isActive)
         {
             if (weaponTreePanel != null)
             {
-                weaponTreePanel.SetActive(false);
+                weaponTreePanel.SetActive(isActive);
             }
             else if (scrollRect != null)
             {
-                scrollRect.gameObject.SetActive(false);
+                scrollRect.gameObject.SetActive(isActive);
             }
         }
 

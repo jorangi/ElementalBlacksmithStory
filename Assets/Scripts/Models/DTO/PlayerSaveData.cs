@@ -10,5 +10,6 @@ namespace ElementalBlacksmithStory.Data.DTO
         public Dictionary<uint, uint> Materials { get; set; }
         public Dictionary<uint, uint> Runes { get; set; }
         public List<WeaponSaveData> Equipments { get; set; }
+        public uint LastStarterWeaponId { get; set; }
     }
 }

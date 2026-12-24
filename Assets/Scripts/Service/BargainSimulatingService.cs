@@ -54,7 +54,7 @@ namespace ElementalBlacksmithStory.Core
 
         // 이름 추첨 시 가비지 방지용 재사용 버퍼
         private readonly List<string> _nameCandidateBuffer = new(16);
-        private readonly Dictionary<string, object> _dialogueParams = new(16);
+        private readonly Dictionary<string, DialogueValue> _dialogueParams = new(16);
         private readonly PlayerData _playerData;
 
         private readonly Subject<IShopItem> _onItemSettledSubject = new();
@@ -215,7 +215,6 @@ namespace ElementalBlacksmithStory.Core
                 {
                     int delaySeconds = group.RegisterDelay(item);
                     if (delaySeconds <= 0) delaySeconds = 5;
-                    delaySeconds = 1;
                     // Debug.Log($"{group._customerGroupName} {delaySeconds}초 -> {DateTime.Now.AddSeconds(delaySeconds):HH:mm:ss} 도착");
                     bool isCancelled = await UniTask.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken: ct)
                         .SuppressCancellationThrow();
@@ -366,7 +365,7 @@ namespace ElementalBlacksmithStory.Core
         public string GetFirstOfferDialogue(IShopItem item, CustomerData customer)
         {
             if (item == null || customer == null || customer.Group == null) return string.Empty;
-            ulong price = customer.FirstOfferPrice;
+            ulong price = customer.CurrentPrice;
             UpdateDialogueParams(item, customer, currentPrice: price, prevPrice: price, askPrice: 0);
             var dialogues = customer.Group._firstOffer;
             return (dialogues != null && dialogues.Count > 0)

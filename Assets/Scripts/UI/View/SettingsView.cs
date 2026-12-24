@@ -1,8 +1,8 @@
+using System.Collections.ObjectModel;
+using R3;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using R3;
-using System.Collections.ObjectModel;
 
 namespace ElementalBlacksmithStory.UI
 {
@@ -54,6 +54,12 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private Button _accountLinkButton;
         [SerializeField] private Button _termsOfUseButton;
 
+        [Header("Version Numbering")]
+        [SerializeField] private TextMeshProUGUI _versionText;
+        public void SetVersion(string version)
+        {
+            _versionText.SetText(version);
+        }
         public void SetInitialValues(
             float bgmVolume,
             float sfxVolume,

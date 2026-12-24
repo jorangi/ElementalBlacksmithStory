@@ -6,6 +6,7 @@ using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
 {
+    [System.Obsolete("ForgeView에 통합됨")]
     public class EnhanceButtonView : MonoBehaviour
     {
         [SerializeField] private Button enhanceButton;

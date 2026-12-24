@@ -13,12 +13,18 @@ MonoBehaviour:
   m_Name: 10201
   m_EditorClassIdentifier: Assembly-CSharp::SO_WeaponData
   weaponName: "\uC11C\uB9AC \uB080 \uAC80"
-  atk: 1
-  ats: 1
+  baseStats:
+  - StatType: 1
+    Value: 1
+  - StatType: 2
+    Value: 1
   cost: 1500
+  baseRuneSlotCount: 0
+  requiredEnhanceLevel: 0
+  enhanceCost: 0
+  enhanceMaterials: []
   recipes:
   - {fileID: 11400000, guid: 86ec0f2446f958a459eff1c490b4442c, type: 2}
-  - {fileID: 11400000, guid: 02945f2836e10394496fbdbc2edfdd13, type: 2}
   hideOutline: 0
   elementTypes: 01000000
   traits: []

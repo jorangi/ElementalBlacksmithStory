@@ -13,14 +13,15 @@ MonoBehaviour:
   m_Name: 10002
   m_EditorClassIdentifier: Assembly-CSharp::SO_WeaponData
   weaponName: "\uC5B4\uC124\uD508 \uCCA0\uAC80"
-  atk: 2
-  ats: 1
+  baseStats:
+  - StatType: 1
+    Value: 2
+  - StatType: 2
+    Value: 1
   cost: 400
   recipes:
   - {fileID: 11400000, guid: d09b4999f4435e443a31f8f6a2bdb2cb, type: 2}
-  - {fileID: 11400000, guid: fd19131d766b806458c001a637c837be, type: 2}
-  - {fileID: 11400000, guid: 4a0edd03569caa745bc2956401717927, type: 2}
-  - {fileID: 11400000, guid: 9aceab1a0462f6d4e8c8d6dd731cdd3f, type: 2}
+  - {fileID: 11400000, guid: 14b9eadd435478f4ab42f84aa9204912, type: 2}
   - {fileID: 11400000, guid: d2ba3fa319c27e44ab2858decad1e48e, type: 2}
   hideOutline: 0
   elementTypes: 

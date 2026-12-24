@@ -15,6 +15,7 @@ namespace ElementalBlacksmithStory.Data
         public SO_MaterialData Data => _materialData;
         public uint Id => _id;
         public string Name => Data != null ? Data.materialName : string.Empty;
+        public string Description => Data != null ? Data.description ?? string.Empty : string.Empty;
         public ulong Value => Data != null ? Data.Value : 0;
         public uint ItemId => Data != null ? Data.Id : 0;
         public uint Count => _count;

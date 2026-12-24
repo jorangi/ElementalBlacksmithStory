@@ -21,7 +21,6 @@ namespace ElementalBlacksmithStory.Core
         private readonly IPublisher<AcquireItemEvent> _acquireItemPublisher;
         private readonly IPublisher<CoinParticleEvent> _coinParticlePublisher;
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
-        private readonly IPublisher<QuickSellEvent> _sellEventPublisher;
 
         public MaterialInventory MaterialInventory => _materialInventory;
         public EquipmentInventory EquipmentInventory => _equipmentInventory;
@@ -47,8 +46,7 @@ namespace ElementalBlacksmithStory.Core
             ForgeManager forgeManager,
             IPublisher<AcquireItemEvent> acquireItemPublisher,
             IPublisher<CoinParticleEvent> coinParticlePublisher,
-            IPublisher<PlaySoundEvent> soundPublisher,
-            IPublisher<QuickSellEvent> sellEventPublisher)
+            IPublisher<PlaySoundEvent> soundPublisher)
         {
             _playerData = playerData;
             _materialInventory = materialInventory;
@@ -59,7 +57,6 @@ namespace ElementalBlacksmithStory.Core
             _acquireItemPublisher = acquireItemPublisher;
             _coinParticlePublisher = coinParticlePublisher;
             _soundPublisher = soundPublisher;
-            _sellEventPublisher = sellEventPublisher;
         }
 
         public void InitializeShop(SO_ShopData shopData)
@@ -163,12 +160,6 @@ namespace ElementalBlacksmithStory.Core
                 }
             }
             _playerData.AddMoney(totalRevenue);
-
-            // 장착된 무기가 판매된 경우 대장간 초기화 및 기본 무기(10001) 재장착
-            if (isEquippedWeaponSold)
-            {
-                _sellEventPublisher.Publish(new QuickSellEvent(0));
-            }
 
             Debug.Log($"[ShopService] 판매 완료! {totalRevenue}골드 획득, 잔여: {_playerData.Money.CurrentValue}골드 (장착무기판매: {isEquippedWeaponSold})");
             _onPurchaseSuccessSubject.OnNext(resultDict);

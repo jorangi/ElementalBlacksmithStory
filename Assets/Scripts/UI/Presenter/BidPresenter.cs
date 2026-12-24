@@ -13,7 +13,7 @@ using VContainer;
 
 namespace ElementalBlacksmithStory.UI
 {
-    public class BidPresenter : IDisposable
+    public class BidPresenter : IDisposable, ISession
     {
         private const uint TEMP_DIALOGUE_ID = 600708;
         private SO_NPCData _npcData;
@@ -28,7 +28,14 @@ namespace ElementalBlacksmithStory.UI
         private readonly MaterialSpriteLoader _materialSpriteLoader;
         private readonly RuneSpriteLoader _runeSpriteLoader;
         private readonly UIBackPanelPresenter _uiBackPanelPresenter;
+        private readonly SessionNavigationService _sessionNavigationService;
         private uint _currentTargetId;
+        private uint _currentItemCount = 1u;
+
+        public SessionType SessionType => SessionType.Bid;
+
+        public bool CanGoBack => true;
+
         [Inject]
         public BidPresenter(BidView view,
                             UIBackPanelPresenter uiBackPanelPresenter,
@@ -39,7 +46,8 @@ namespace ElementalBlacksmithStory.UI
                             RuneSpriteLoader runeSpriteLoader,
                             SO_WeaponDatabase _weaponDatabase,
                             SO_MaterialDatabase _materialDatabase,
-                            SO_RuneDatabase _runeDatabase
+                            SO_RuneDatabase _runeDatabase,
+                            SessionNavigationService sessionNavigationService
                             )
         {
             _view = view;
@@ -49,16 +57,37 @@ namespace ElementalBlacksmithStory.UI
             _weaponSpriteLoader = weaponSpriteLoader;
             _materialSpriteLoader = materialSpriteLoader;
             _runeSpriteLoader = runeSpriteLoader;
+            _sessionNavigationService = sessionNavigationService;
             _view.OnBidButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
                     self._service.Bid(self._currentTargetId, new BidContext("player", self._settedPrice));
                     self._playerData.TrySpend(self._settedPrice);
-                    self.Hide();
+                    if (self._sessionNavigationService.CurrentSessionName.CurrentValue != self.SessionType
+                        || !self._sessionNavigationService.TryPopSession())
+                    {
+                        self.Hide();
+                    }
                 }).AddTo(_disposables);
 
             _view.OnCancelButtonAsObservable()
-                .Subscribe(this, static (_, self) => { self.Hide(); }).AddTo(_disposables);
+                .Subscribe(this, static (_, self) =>
+                {
+                    if (self._sessionNavigationService.CurrentSessionName.CurrentValue != self.SessionType
+                        || !self._sessionNavigationService.TryPopSession())
+                    {
+                        self.Hide();
+                    }
+                }).AddTo(_disposables);
+
+            _playerData.Money
+                .Subscribe(this, static (_, self) =>
+                {
+                    if (self._view != null && self._view.IsActivated)
+                    {
+                        self.UpdateBidPriceDisplay();
+                    }
+                }).AddTo(_disposables);
 
             _view.OnChangedBidPriceAsObservable()
                 .Subscribe(this, static (e, self) =>
@@ -73,28 +102,32 @@ namespace ElementalBlacksmithStory.UI
                     {
                         self._settedPrice = e;
                     }
-                    self._service.HighestBids.TryGetValue(self._currentTargetId, out var bid);
-                    self._view.SetInteract(self.IsBidValid(bid));
+                    self.UpdateBidPriceDisplay();
                 }).AddTo(_disposables);
 
             _view.OnIncreaseButtonAsObservable()
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._settedPrice = Math.Clamp(self._settedPrice + self.GetPriceStep(self._settedPrice), 0, self._playerData.Money.CurrentValue);
+                    ulong step = self.GetPriceStep(self._settedPrice);
+                    ulong money = self._playerData.Money.CurrentValue;
+                    self._settedPrice = (self._settedPrice <= money && money - self._settedPrice >= step)
+                        ? self._settedPrice + step
+                        : money;
                     self._view.SetBidPrice(self._settedPrice);
-                    self._service.HighestBids.TryGetValue(self._currentTargetId, out var bid);
-                    self._view.SetInteract(self.IsBidValid(bid));
+                    self.UpdateBidPriceDisplay();
                 }).AddTo(_disposables);
 
             _view.OnDecreaseButtonAsObservable()
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._settedPrice = Math.Clamp(self._settedPrice - self.GetPriceStep(self._settedPrice), 0, self._playerData.Money.CurrentValue);
+                    ulong step = self.GetPriceStep(self._settedPrice);
+                    ulong nextPrice = self._settedPrice > step ? self._settedPrice - step : 0UL;
+                    ulong money = self._playerData.Money.CurrentValue;
+                    self._settedPrice = nextPrice > money ? money : nextPrice;
                     self._view.SetBidPrice(self._settedPrice);
-                    self._service.HighestBids.TryGetValue(self._currentTargetId, out var bid);
-                    self._view.SetInteract(self.IsBidValid(bid));
+                    self.UpdateBidPriceDisplay();
                 }).AddTo(_disposables);
 
             _service.HighestBids.CollectionChanged += OnChangedHighestBids;
@@ -108,7 +141,11 @@ namespace ElementalBlacksmithStory.UI
             else if (e.OldItem.Key == _currentTargetId && (e.Action == NotifyCollectionChangedAction.Remove || e.Action == NotifyCollectionChangedAction.Reset))
             {
                 _currentTargetId = 0;
-                Hide();
+                if (_sessionNavigationService.CurrentSessionName.CurrentValue != SessionType
+                    || !_sessionNavigationService.TryPopSession())
+                {
+                    Hide();
+                }
             }
         }
         public async UniTask SetItem(IShopItem item)
@@ -116,6 +153,7 @@ namespace ElementalBlacksmithStory.UI
             if (item == null) return;
 
             _currentTargetId = item.Id;
+            _currentItemCount = item.Count > 0 ? item.Count : 1u;
             if (_service.HighestBids.TryGetValue(_currentTargetId, out var bid))
             {
                 SetHighestBid(bid);
@@ -152,15 +190,33 @@ namespace ElementalBlacksmithStory.UI
         }
         public void Show()
         {
+            _sessionNavigationService.PushSession(this);
             _uiBackPanelPresenter.Show();
             _view.Show().Forget();
             _service.HighestBids.TryGetValue(_currentTargetId, out var bid);
 
             _settedPrice = bid.Price;
             _view.SetBidPrice(_settedPrice);
-            _view.SetInteract(IsBidValid(bid));
+            UpdateBidPriceDisplay();
 
             SetDialogueByIdAsync(TEMP_DIALOGUE_ID, ct: _cts.Token).Forget();
+        }
+
+        private void UpdateBidPriceDisplay()
+        {
+            ulong step = GetPriceStep(_settedPrice);
+            _view.SetPriceStep(step);
+
+            uint count = _currentItemCount > 0 ? _currentItemCount : 1u;
+            ulong unitPrice = _settedPrice / count;
+            _view.SetPriceBreakdown(unitPrice, _settedPrice);
+
+            ulong money = _playerData.Money.CurrentValue;
+            ulong remaining = money >= _settedPrice ? money - _settedPrice : 0UL;
+            _view.SetRemainingWallet(remaining);
+
+            _service.HighestBids.TryGetValue(_currentTargetId, out var bid);
+            _view.SetInteract(IsBidValid(bid));
         }
 
         private bool IsBidValid(BidContext bid) => string.IsNullOrEmpty(bid.Bidder) ? _settedPrice >= bid.Price : _settedPrice > bid.Price;
@@ -189,7 +245,7 @@ namespace ElementalBlacksmithStory.UI
         /// <summary>
         /// 대사 ID로 SO_DialogueData를 로드하고 조건문, 플레이스홀더, 한국어 조사를 파싱하여 출력합니다.
         /// </summary>
-        public async UniTask SetDialogueByIdAsync(uint dialogueId, IReadOnlyDictionary<string, object> parameters = null, int lineIndex = 0, CancellationToken ct = default)
+        public async UniTask SetDialogueByIdAsync(uint dialogueId, IReadOnlyDictionary<string, DialogueValue> parameters = null, int lineIndex = 0, CancellationToken ct = default)
         {
             try
             {
@@ -240,6 +296,12 @@ namespace ElementalBlacksmithStory.UI
             _cts.Dispose();
             _service.HighestBids.CollectionChanged -= OnChangedHighestBids;
             _disposables.Dispose();
+        }
+
+        public bool OnBack()
+        {
+            Hide();
+            return true;
         }
     }
 }

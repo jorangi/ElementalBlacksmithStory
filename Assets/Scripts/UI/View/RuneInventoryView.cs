@@ -8,6 +8,7 @@ using LitMotion.Extensions;
 using R3;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
 {
@@ -16,6 +17,9 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private GameObject _runeInventory;
         [SerializeField] private Transform _runeContainer;
         [SerializeField] private TMP_InputField _searchField;
+        [SerializeField] private Button _closeButton;
+        [SerializeField] private Button _searchButton;
+        [SerializeField] private Button _clearButton;
         [SerializeField] private RuneCardView _runeCardPrefab;
         private const float SHOW_DURATION = 0.2f;
 
@@ -31,10 +35,20 @@ namespace ElementalBlacksmithStory.UI
         public Observable<uint> OnCardClicked => _onCardClickedSubject;
         public Observable<uint> OnCardRightClicked => _onCardRightClickedSubject;
         public Observable<string> OnSearchInputChanged =>
-
             _searchField != null ? _searchField.onValueChanged.AsObservable() : Observable.Empty<string>();
+        public Observable<Unit> OnCloseClicked =>
+            _closeButton != null ? _closeButton.OnClickAsObservable() : Observable.Empty<Unit>();
+        public Observable<Unit> OnSearchClicked =>
+            _searchButton != null ? _searchButton.OnClickAsObservable() : Observable.Empty<Unit>();
+        public Observable<Unit> OnClearClicked =>
+            _clearButton != null ? _clearButton.OnClickAsObservable() : Observable.Empty<Unit>();
 
         private static readonly Comparison<RuneCardView> RuneSortComparer = CompareRuneCards;
+
+        private void Awake()
+        {
+            SetSearchActive(false);
+        }
 
         private static int CompareRuneCards(RuneCardView a, RuneCardView b)
         {
@@ -142,6 +156,56 @@ namespace ElementalBlacksmithStory.UI
                 _runeCards[i].transform.SetSiblingIndex(i);
             }
         }
+        /// <summary>
+        /// 검색 오브젝트 활성화/비활성화 (닫기 버튼 및 초기화 버튼 포함)
+        /// </summary>
+        /// <param name="isActive"></param>
+        public void SetSearchActive(bool isActive)
+        {
+            ClearSearchInput();
+
+            if (_searchField != null)
+            {
+                _searchField.gameObject.SetActive(isActive);
+            }
+            if (_searchButton != null)
+            {
+                _searchButton.gameObject.SetActive(!isActive);
+            }
+            if (_closeButton != null)
+            {
+                _closeButton.gameObject.SetActive(isActive);
+            }
+            if (_clearButton != null)
+            {
+                _clearButton.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// 검색 입력창 내용 초기화
+        /// </summary>
+        public void ClearSearchInput()
+        {
+            if (_searchField != null && !string.IsNullOrEmpty(_searchField.text))
+            {
+                _searchField.text = string.Empty;
+            }
+            UpdateClearButtonVisibility(string.Empty);
+            FilterByKeyword(string.Empty);
+        }
+
+        /// <summary>
+        /// 검색 입력값 유무에 따라 초기화 버튼 표시 여부를 갱신
+        /// </summary>
+        public void UpdateClearButtonVisibility(string keyword)
+        {
+            if (_clearButton == null) return;
+            bool isSearchOpen = _searchField != null && _searchField.gameObject.activeSelf;
+            bool hasInput = !string.IsNullOrEmpty(keyword);
+            _clearButton.gameObject.SetActive(isSearchOpen && hasInput);
+        }
+
         /// <summary>
         /// 키워드로 룬 카드 필터링
         /// </summary>

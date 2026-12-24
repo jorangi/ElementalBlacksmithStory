@@ -10,6 +10,7 @@ namespace ElementalBlacksmithStory.Core
         private readonly HashSet<uint> recipeUnlockData = new();
         private readonly Subject<uint> _onRecipeUnlockedSubject = new();
         public Observable<uint> OnRecipeUnlockedAsObservable => _onRecipeUnlockedSubject;
+        public int UnlockedCount => recipeUnlockData.Count;
 
         [Inject]
         public RecipeUnlockService()

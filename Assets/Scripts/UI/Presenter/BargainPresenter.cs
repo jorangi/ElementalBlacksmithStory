@@ -10,9 +10,10 @@ using VContainer;
 
 namespace ElementalBlacksmithStory.UI
 {
-    public class BargainPresenter : IDisposable
+    public class BargainPresenter : IDisposable, ISession
     {
         private readonly BargainView _view;
+        private readonly BargainWarningPresenter _warningPresenter;
         private readonly WeaponSpriteLoader _weaponSpriteLoader;
         private readonly MaterialSpriteLoader _materialSpriteLoader;
         private readonly RuneSpriteLoader _runeSpriteLoader;
@@ -20,28 +21,39 @@ namespace ElementalBlacksmithStory.UI
         private readonly TradingPostService _tradingPostService;
         private readonly BargainSimulatingService _bargainService;
         private readonly PlayerData _playerData;
+        private readonly SessionNavigationService _sessionNavigationService;
         private readonly CompositeDisposable _disposables = new();
         private ulong _offeredPrice;
         private ulong _cachedOfferPrice;
         private IShopItem _itemData;
         private CustomerData _customerData;
+        private readonly Sprite[] _runeSpriteBuffer = new Sprite[Weapon.MaxRuneSlotCount];
+        private int _loadRequestVersion;
+
+        public SessionType SessionType => SessionType.Bargain;
+        public bool CanGoBack => true;
+
         [Inject]
         public BargainPresenter(
             BargainView view,
+            BargainWarningPresenter warningPresenter,
             TradingPostService tradingPostService,
             PlayerData playerData,
             UIBackPanelPresenter uiBackPanelPresenter,
             WeaponSpriteLoader weaponSpriteLoader,
             MaterialSpriteLoader materialSpriteLoader,
             RuneSpriteLoader runeSpriteLoader,
-            BargainSimulatingService bargainService
+            BargainSimulatingService bargainService,
+            SessionNavigationService sessionNavigationService
         )
         {
+            _sessionNavigationService = sessionNavigationService;
             _tradingPostService = tradingPostService;
             _bargainService = bargainService;
             _playerData = playerData;
             _uiBackPanelPresenter = uiBackPanelPresenter;
             _view = view;
+            _warningPresenter = warningPresenter;
             _weaponSpriteLoader = weaponSpriteLoader;
             _materialSpriteLoader = materialSpriteLoader;
             _runeSpriteLoader = runeSpriteLoader;
@@ -51,12 +63,11 @@ namespace ElementalBlacksmithStory.UI
                 {
                     if (!self._view._canBargain)
                     {
-                        self.Hide();
+                        self.CloseSession();
                         return;
                     }
                     if (self._customerData != null && self._offeredPrice < self._customerData.CurrentPrice)
                     {
-                        self._view.SetOfferPrice(self._offeredPrice, isLower: true, self._itemData.Count);
                         self.ShowWarning();
                         return;
                     }
@@ -71,8 +82,8 @@ namespace ElementalBlacksmithStory.UI
                     }
                     else if (self._cachedOfferPrice == customerPrice)
                     {
-                        var (highest, lowest, average) = self._playerData.GetPriceHistory(self._itemData.ItemId);
-                        self._view.SetPriceHistory(highest, lowest, average);
+                        self._playerData.TryPeekLatestPrice(self._itemData.ItemId, out ulong latestPrice);
+                        self._view.SetRecentPrice(latestPrice);
                         //성사
                         self._view.SetInteract(false);
                     }
@@ -80,8 +91,7 @@ namespace ElementalBlacksmithStory.UI
                     {
                         //역제시
                         self._view.SetInteract(true);
-                        self._offeredPrice = customerPrice;
-                        self._view.SetOfferPrice(customerPrice, isLower: false, self._itemData.Count);
+                        self.SetOfferedPrice(customerPrice);
                     }
                 }).AddTo(_disposables);
 
@@ -90,49 +100,54 @@ namespace ElementalBlacksmithStory.UI
                 .Subscribe(this, static (_, self) =>
                 {
                     self._bargainService.CancelBargain(self._itemData.Id, self._customerData);
-                    self.Hide();
+                    self.CloseSession();
                 }).AddTo(_disposables);
             _view.OnIncreaseButtonAsObservable()
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._offeredPrice = Math.Clamp(self._offeredPrice + self.GetPriceStep(self._offeredPrice), 0, ulong.MaxValue);
-                    bool isLower = self._customerData != null && self._offeredPrice < self._customerData.CurrentPrice;
-                    self._view.SetOfferPrice(self._offeredPrice, isLower, self._itemData.Count);
+                    ulong price = self._offeredPrice;
+                    ulong step = self.GetPriceStep(price);
+                    self.SetOfferedPrice(ulong.MaxValue - price >= step ? price + step : ulong.MaxValue);
                 }).AddTo(_disposables);
             _view.OnDecreaseButtonAsObservable()
                 .ThrottleFirst(TimeSpan.FromMilliseconds(20))
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._offeredPrice = Math.Clamp(self._offeredPrice - self.GetPriceStep(self._offeredPrice), 0, ulong.MaxValue);
-                    bool isLower = self._customerData != null && self._offeredPrice < self._customerData.CurrentPrice;
-                    self._view.SetOfferPrice(self._offeredPrice, isLower, self._itemData.Count);
+                    ulong price = self._offeredPrice;
+                    ulong step = self.GetPriceStep(price);
+                    self.SetOfferedPrice(price > step ? price - step : 0UL);
                 }).AddTo(_disposables);
             _view.OnChangedOfferPriceAsObservable()
                 .Subscribe(this, static (e, self) =>
                 {
-                    self._offeredPrice = Math.Clamp(e, 0, ulong.MaxValue);
-                    bool isLower = self._customerData != null && self._offeredPrice < self._customerData.CurrentPrice;
-                    self._view.SetOfferPrice(self._offeredPrice, isLower, self._itemData.Count);
+                    self.SetOfferedPrice(e);
                 }).AddTo(_disposables);
-            _view.OnWarningAcceptButtonAsObservable()
+            _warningPresenter.OnAcceptAsObservable
                 .Subscribe(this, static (_, self) =>
                 {
                     self._bargainService.SettleBargain(self._itemData, self._customerData, self._offeredPrice);
                     self._view.SetInteract(false);
-                    self._view.HideWarning().Forget();
-                    self.Hide();
+                    self.CloseSession();
                 }).AddTo(_disposables);
-            _view.OnWarningCancelButtonAsObservable()
-                .Subscribe(this, static (_, self) =>
-                {
-                    self._view.HideWarning().Forget();
-                }).AddTo(_disposables);
+        }
+        /// <summary>
+        /// 제시 금액을 바꾸고 금액 색상과 증감 단위를 함께 갱신
+        /// </summary>
+        private void SetOfferedPrice(ulong price)
+        {
+            _offeredPrice = price;
+            bool isLower = _customerData != null && price < _customerData.CurrentPrice;
+            _view.SetOfferPrice(price, isLower, _itemData.Count);
+            _view.SetPriceStep(GetPriceStep(price));
         }
         public async UniTask SetData(IShopItem item, CustomerData customer)
         {
+            int requestVersion = ++_loadRequestVersion;
             _itemData = item;
             _customerData = customer;
+            _view.SetNPCName(customer.DisplayName);
+            _view.HideWeaponBadge();
             Sprite sprite = null;
 
             try
@@ -158,17 +173,59 @@ namespace ElementalBlacksmithStory.UI
             {
                 Debug.LogWarning($"[BargainPresenter] {e.Message}");
             }
+            if (requestVersion != _loadRequestVersion) return;
+
             _view.SetItem(item.Name, sprite, item.Count);
-            ulong price = customer.FirstOfferPrice > 0 ? customer.FirstOfferPrice : 0;
-            _view.SetOfferPrice(price, false, _itemData.Count);
-            _offeredPrice = price;
-            _cachedOfferPrice = price;
+            SetOfferedPrice(customer.CurrentPrice);
+            _cachedOfferPrice = _offeredPrice;
 
             string firstOfferDialogue = _bargainService.GetFirstOfferDialogue(item, customer);
             _view.SetDialogue(firstOfferDialogue);
-            _view.SetNPCName(ZString.Format("{0} {1}", customer.Group._customerGroupTitle, customer.Name));
             var (highest, lowest, average) = _playerData.GetPriceHistory(item.ItemId);
-            _view.SetPriceHistory(highest, lowest, average);
+            _playerData.TryPeekLatestPrice(item.ItemId, out ulong latestPrice);
+            _view.SetRecentPrice(latestPrice);
+
+            if (item is Weapon weapon)
+            {
+                await SetWeaponBadgeAsync(weapon, requestVersion);
+            }
+        }
+        /// <summary>
+        /// 무기의 대표 속성과 룬 칸 표시. 불러오는 동안 다른 손님을 열었으면 결과를 버림
+        /// </summary>
+        private async UniTask SetWeaponBadgeAsync(Weapon weapon, int requestVersion)
+        {
+            int activeSlotCount = weapon.ActiveRuneSlotCount;
+            var runes = weapon.Runes;
+            Array.Clear(_runeSpriteBuffer, 0, _runeSpriteBuffer.Length);
+
+            for (int i = 0; i < activeSlotCount && runes != null && i < runes.Count; i++)
+            {
+                Rune rune = runes[i];
+                if (rune == null || rune.ItemId == 0u) continue;
+
+                Sprite runeSprite = null;
+                try
+                {
+                    runeSprite = await _runeSpriteLoader.GetSprite(rune.ItemId);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[BargainPresenter] {e.Message}");
+                }
+                if (requestVersion != _loadRequestVersion) return;
+                _runeSpriteBuffer[i] = runeSprite;
+            }
+
+            SO_WeaponData weaponData = weapon.Data != null ? weapon.Data : weapon.BaseWeaponData;
+            ElementType elementType = weaponData != null && weaponData.elementTypes != null && weaponData.elementTypes.Count > 0
+                ? weaponData.elementTypes[0]
+                : ElementType.None;
+            _view.SetWeaponBadge(elementType, _runeSpriteBuffer, activeSlotCount);
         }
         public ulong GetPriceStep(ulong price)
         {
@@ -178,34 +235,53 @@ namespace ElementalBlacksmithStory.UI
             return (ulong)Math.Pow(10, Math.Max(0, power - 1));
         }
         /// <summary>
-        /// 패널을 표시하고 흥정 UI 활성화
+        /// 패널을 표시하고 흥정 UI 활성화. 손님 목록에서 이어지므로 목록 세션을 흥정 세션으로 교체
         /// </summary>
         public void Show()
         {
+            _sessionNavigationService.ReplaceSession(this);
             _uiBackPanelPresenter.Show();
-            _view.Show().Forget();
+            _view.Show();
         }
         /// <summary>
         /// 패널을 숨기고 흥정 UI 비활성화
         /// </summary>
         public void Hide()
         {
+            if (_warningPresenter.IsShown) _warningPresenter.Hide();
             _uiBackPanelPresenter.Hide();
-            _view.Hide().Forget();
+            _view.Hide();
+        }
+        /// <summary>
+        /// 세션 기록을 되돌리며 창을 닫습니다. 현재 세션이 흥정이 아니면 창만 닫습니다.
+        /// </summary>
+        private void CloseSession()
+        {
+            if (_sessionNavigationService.CurrentSessionName.CurrentValue != SessionType
+                || !_sessionNavigationService.TryPopSession())
+            {
+                Hide();
+            }
+        }
+        public bool OnBack()
+        {
+            Hide();
+            return true;
         }
         /// <summary>
         /// 낮은 가격을 제시했을 때 경고창 띄우기
         /// </summary>
         public void ShowWarning()
         {
-            _view.ShowWarning().Forget();
+            if (_customerData == null) return;
+            _warningPresenter.Show(_customerData.CurrentPrice, _offeredPrice);
         }
         /// <summary>
         /// 낮은 가격 제시 경고창 닫기
         /// </summary>
         public void HideWarning()
         {
-            _view.HideWarning().Forget();
+            _warningPresenter.Hide();
         }
 
         public void Dispose()

@@ -36,18 +36,24 @@ namespace ElementalBlacksmithStory.Core
         private readonly CompositeDisposable _disposables = new();
         private readonly SO_RuneDatabase _runeDatabase;
         private readonly RuneInventory _runeInventory;
+        private readonly SO_EnhanceSettings _enhanceSettings;
+        private readonly IPublisher<AcquireItemEvent> _acquireItemPublisher;
         public RuneInventory RuneInventory => _runeInventory;
 
         [Inject]
         public RuneService(
             PlayerData playerData,
             SO_RuneDatabase runeDatabase,
-            RuneInventory runeInventory
+            RuneInventory runeInventory,
+            SO_EnhanceSettings enhanceSettings = null,
+            IPublisher<AcquireItemEvent> acquireItemPublisher = null
             )
         {
             this.playerData = playerData;
             _runeDatabase = runeDatabase;
             _runeInventory = runeInventory;
+            _enhanceSettings = enhanceSettings;
+            _acquireItemPublisher = acquireItemPublisher;
         }
 
         public SO_RuneData GetRuneData(uint id)
@@ -58,29 +64,71 @@ namespace ElementalBlacksmithStory.Core
         public bool CanAfford(ulong cost) => playerData.CanAfford(cost);
 
         /// <summary>
-        /// 단일 룬에 대한 장착/해제 비용 산정 (룬 가치의 30% + 무기 가치의 5%, 최소 100골드)
+        /// 단일 룬에 대한 장착/해제 비용 산정 (설정된 룬·무기 가치 반영 비율 합산, 최소 비용 하한 적용)
         /// </summary>
         public ulong CalculateRuneActionCost(SO_RuneData runeData, Weapon weapon)
         {
             if (runeData == null) return 0;
             ulong runeVal = runeData.Value;
             ulong weaponVal = weapon != null ? weapon.Value : 0;
-            ulong cost = (ulong)(runeVal * 0.3f) + (ulong)(weaponVal * 0.05f);
-            return cost < 100UL ? 100UL : cost;
+            float runeRatio = _enhanceSettings != null
+                ? _enhanceSettings.RuneValueCostRatio
+                : SO_EnhanceSettings.DefaultRuneValueCostRatio;
+            float weaponRatio = _enhanceSettings != null
+                ? _enhanceSettings.WeaponValueCostRatio
+                : SO_EnhanceSettings.DefaultWeaponValueCostRatio;
+            ulong minCost = _enhanceSettings != null
+                ? _enhanceSettings.MinRuneActionCost
+                : SO_EnhanceSettings.DefaultMinRuneActionCost;
+
+            ulong cost = (ulong)(runeVal * runeRatio) + (ulong)(weaponVal * weaponRatio);
+            return cost < minCost ? minCost : cost;
         }
 
         /// <summary>
-        /// 무기의 기존 룬 상태와 변경할 룬 목록을 비교하여 총 비용(신규 장착비 + 제거비)을 산정
+        /// 잠긴 슬롯에 남아있는 룬의 해제 비용 산정 (일반 해제 비용 × 설정 배율, 기본 2배)
+        /// </summary>
+        public ulong CalculateLockedRuneUnequipCost(SO_RuneData runeData, Weapon weapon)
+        {
+            ulong normalCost = CalculateRuneActionCost(runeData, weapon);
+            if (normalCost == 0UL) return 0UL;
+
+            float multiplier = _enhanceSettings != null
+                ? _enhanceSettings.LockedRuneUnequipCostMultiplier
+                : SO_EnhanceSettings.DefaultLockedRuneUnequipCostMultiplier;
+            double scaled = normalCost * (double)multiplier;
+            if (scaled >= ulong.MaxValue) return ulong.MaxValue;
+            return (ulong)Math.Round(scaled);
+        }
+
+        /// <summary>
+        /// 무기의 기존 룬 상태와 변경할 룬 목록을 비교하여 총 비용(신규 장착비 + 일반/잠김 제거비)을 산정
         /// </summary>
         public ulong CalculateEquipCost(Weapon weapon, IReadOnlyList<uint> runeIds)
         {
             if (weapon == null || runeIds == null) return 0;
 
             ulong totalCost = 0;
-            int maxSlots = Mathf.Min(runeIds.Count, weapon.RuneSlot);
-            for (int i = 0; i < maxSlots; i++)
+            int activeSlots = weapon.ActiveRuneSlotCount;
+            int totalSlots = Mathf.Min(runeIds.Count, Weapon.MaxRuneSlotCount);
+            for (int i = 0; i < totalSlots; i++)
             {
                 uint newRuneId = runeIds[i];
+
+                // 잠긴 슬롯: 신규 장착은 불가하며, 기존 잠긴 룬을 제거(newRuneId == 0)할 때만 2배 비용 적용
+                if (i >= activeSlots)
+                {
+                    if (newRuneId == 0 && weapon.HasLockedRune(i))
+                    {
+                        Rune lockedRune = weapon.GetRawRune(i);
+                        if (lockedRune != null && lockedRune.Data != null)
+                        {
+                            totalCost += CalculateLockedRuneUnequipCost(lockedRune.Data, weapon);
+                        }
+                    }
+                    continue;
+                }
+
                 Rune existingRune = weapon.GetRune(i);
                 uint existingRuneId = existingRune != null && existingRune.Data != null ? existingRune.Data.Id : 0;
 
@@ -104,6 +152,43 @@ namespace ElementalBlacksmithStory.Core
             }
 
             return totalCost;
+        }
+
+        /// <summary>
+        /// 잠긴 슬롯의 룬을 단독으로 해제하고 인벤토리로 반환합니다 (일반 해제 비용의 2배 적용).
+        /// </summary>
+        public ApplyRuneResult TryUnequipLockedRune(Weapon weapon, int socketIndex, out ulong spentCost)
+        {
+            spentCost = 0UL;
+            if (weapon == null)
+            {
+                return ApplyRuneResult.InvalidWeapon;
+            }
+
+            if (!weapon.HasLockedRune(socketIndex))
+            {
+                return ApplyRuneResult.RuneNotFound;
+            }
+
+            Rune lockedRune = weapon.GetRawRune(socketIndex);
+            if (lockedRune == null || lockedRune.Data == null)
+            {
+                return ApplyRuneResult.RuneNotFound;
+            }
+
+            ulong cost = CalculateLockedRuneUnequipCost(lockedRune.Data, weapon);
+            spentCost = cost;
+            if (cost > 0UL && !playerData.TrySpend(cost))
+            {
+                return ApplyRuneResult.NotEnoughMoney;
+            }
+
+            if (weapon.UnequipLockedRune(socketIndex, out Rune unequippedRune) && unequippedRune != null && unequippedRune.Data != null)
+            {
+                _runeInventory?.Add(unequippedRune.Data, 1);
+            }
+
+            return ApplyRuneResult.Success;
         }
         /// <summary>
         /// 룬 3개의 합성 비용 산정 (합성 불가 조건 시 0 반환)
@@ -145,12 +230,23 @@ namespace ElementalBlacksmithStory.Core
                 return false;
             }
 
-            // 변경 사항이 있는지 확인
+            // 변경 사항이 있는지 확인 (활성 슬롯 변경 + 잠긴 슬롯의 룬 해제)
             bool hasChanges = false;
-            int maxSlots = Mathf.Min(runeIds.Count, weapon.RuneSlot);
-            for (int i = 0; i < maxSlots; i++)
+            int activeSlots = weapon.ActiveRuneSlotCount;
+            int totalSlots = Mathf.Min(runeIds.Count, Weapon.MaxRuneSlotCount);
+            for (int i = 0; i < totalSlots; i++)
             {
                 uint newRuneId = runeIds[i];
+                if (i >= activeSlots)
+                {
+                    if (newRuneId == 0 && weapon.HasLockedRune(i))
+                    {
+                        hasChanges = true;
+                        break;
+                    }
+                    continue;
+                }
+
                 Rune existingRune = weapon.GetRune(i);
                 uint existingRuneId = existingRune != null && existingRune.Data != null ? existingRune.Data.Id : 0;
                 if (newRuneId != existingRuneId)
@@ -175,9 +271,22 @@ namespace ElementalBlacksmithStory.Core
                 return false;
             }
 
-            for (int i = 0; i < maxSlots; i++)
+            bool equippedAnyRune = false;
+            for (int i = 0; i < totalSlots; i++)
             {
                 uint newRuneId = runeIds[i];
+                if (i >= activeSlots)
+                {
+                    if (newRuneId == 0 && weapon.HasLockedRune(i))
+                    {
+                        if (weapon.UnequipLockedRune(i, out Rune unequippedLocked) && unequippedLocked != null && unequippedLocked.Data != null)
+                        {
+                            _runeInventory?.Add(unequippedLocked.Data, 1);
+                        }
+                    }
+                    continue;
+                }
+
                 Rune existingRune = weapon.GetRune(i);
                 uint existingRuneId = existingRune != null && existingRune.Data != null ? existingRune.Data.Id : 0;
 
@@ -198,6 +307,7 @@ namespace ElementalBlacksmithStory.Core
                     {
                         Rune rune = new(runeData);
                         weapon.EquipRune(rune, i, out Rune unequippedRune);
+                        equippedAnyRune = true;
 
                         _runeInventory?.Get(runeData, 1);
 
@@ -206,6 +316,22 @@ namespace ElementalBlacksmithStory.Core
                             _runeInventory?.Add(unequippedRune.Data, 1);
                         }
                     }
+                }
+            }
+
+            if (equippedAnyRune && !weapon.IsOwned)
+            {
+                weapon.PromoteToOwned();
+                if (_acquireItemPublisher != null)
+                {
+                    _acquireItemPublisher.Publish(new AcquireItemEvent(
+                        weapon: weapon,
+                        sender: "RuneService",
+                        reason: "Rune_FirstEquip"));
+                }
+                else
+                {
+                    playerData?.EquipmentInventory?.Add(weapon);
                 }
             }
 

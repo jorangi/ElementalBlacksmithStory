@@ -15,7 +15,7 @@ namespace ElementalBlacksmithStory.Data
     public class PlayerData : IDisposable
     {
         private readonly CompositeDisposable _disposables = new();
-        private readonly ReactiveProperty<ulong> _money = new(1000000000);
+        private readonly ReactiveProperty<ulong> _money = new(100000000);
         public MaterialInventory MaterialInventory { get; private set; }
         public RuneInventory RuneInventory { get; private set; }
         public EquipmentInventory EquipmentInventory { get; private set; }
@@ -24,6 +24,13 @@ namespace ElementalBlacksmithStory.Data
         public Observable<uint> OnTradePriceChanged => _onTradePriceChangedSubject;
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
         private readonly IPublisher<CoinParticleEvent> _coinParticlePublisher;
+        private readonly List<MercenaryData> _ownedMercenaries = new();
+        private uint _lastStarterWeaponId;
+
+        /// <summary>
+        /// 마지막으로 사용한 기본 무기 ID
+        /// </summary>
+        public uint LastStarterWeaponId => _lastStarterWeaponId;
 
         /// <summary>
         /// 소지금
@@ -86,6 +93,10 @@ namespace ElementalBlacksmithStory.Data
             return false;
         }
         public bool CanAfford(ulong amount) => _money.Value >= amount;
+        public void SetLastStarterWeaponId(uint weaponId)
+        {
+            _lastStarterWeaponId = weaponId;
+        }
         public PlayerSaveData ToSaveData()
         {
             var saveData = new PlayerSaveData
@@ -93,7 +104,8 @@ namespace ElementalBlacksmithStory.Data
                 Money = _money.Value,
                 Materials = MaterialInventory.ToSaveData(),
                 Runes = RuneInventory.ToSaveData(),
-                Equipments = EquipmentInventory.ToSaveData()
+                Equipments = EquipmentInventory.ToSaveData(),
+                LastStarterWeaponId = _lastStarterWeaponId
             };
             return saveData;
         }
@@ -108,6 +120,7 @@ namespace ElementalBlacksmithStory.Data
             MaterialInventory.LoadSaveData(saveData.Materials);
             RuneInventory.LoadSaveData(saveData.Runes);
             EquipmentInventory.LoadSaveData(saveData.Equipments);
+            _lastStarterWeaponId = saveData.LastStarterWeaponId;
         }
         public void RecordTradePrice(uint itemId, ulong price, ulong basePrice = 0)
         {
@@ -149,6 +162,35 @@ namespace ElementalBlacksmithStory.Data
                 return (record.HighestPrice, record.LowestPrice, record.AveragePrice);
             }
             return (0, 0, 0);
+        }
+        public bool AddMercenary(MercenaryData data)
+        {
+            if (data == null)
+            {
+                Debug.LogWarning($"[PlayerData] 용병 데이터가 존재하지 않습니다.");
+                return false;
+            }
+            if (!_ownedMercenaries.Contains(data))
+            {
+                _ownedMercenaries.Add(data);
+                Debug.Log($"[PlayerData]<{data.Id}>'{data.Name}'을 획득했습니다.");
+                return true;
+            }
+            Debug.Log($"[PlayerData]<{data.Id}>'{data.Name}'가 이미 있습니다.");
+            return false;
+        }
+        public MercenaryData GetMercenary(uint id)
+        {
+            for (int i = 0; i < _ownedMercenaries.Count; i++)
+            {
+                var data = _ownedMercenaries[i];
+                if (data.Id == id)
+                {
+                    return data;
+                }
+            }
+            Debug.LogWarning($"[PlayerData]<{id}>용병이 없습니다");
+            return null;
         }
         public void Dispose()
         {

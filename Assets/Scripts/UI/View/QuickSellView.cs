@@ -1,13 +1,15 @@
+using System;
+using System.Threading;
+using Cysharp.Text;
+using Cysharp.Threading.Tasks;
+using R3;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using Cysharp.Threading.Tasks;
-using System.Threading;
-using Cysharp.Text;
-using R3;
 
 namespace ElementalBlacksmithStory.UI
 {
+    [Obsolete("ForgeView로 통합됨")]
     public class QuickSellView : MonoBehaviour
     {
         [SerializeField] private TextMeshProUGUI _priceText;
@@ -23,7 +25,7 @@ namespace ElementalBlacksmithStory.UI
         }
         public Observable<Unit> OnClickAsObservable()
         {
-            if(_sellButton == null)
+            if (_sellButton == null)
             {
                 Debug.LogError("[QuickSellView] _sellButton 연결되지 않았습니다.");
                 return Observable.Empty<Unit>();
@@ -37,7 +39,7 @@ namespace ElementalBlacksmithStory.UI
             _cts?.Dispose();
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
-        
+
             double startPrice = _currentPrice;
             double endPrice = targetPrice;
             float duration = 0.5f;
@@ -51,13 +53,13 @@ namespace ElementalBlacksmithStory.UI
                 double t = Mathf.Clamp01(elapsed / duration);
 
                 _currentPrice = (ulong)(startPrice + (endPrice - startPrice) * t);
-                _priceText.SetText(ZString.Format("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost));
+                _priceText.SetTextFormat("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost);
 
                 await UniTask.Yield(PlayerLoopTiming.Update, token);
             }
 
             _currentPrice = targetPrice;
-            _priceText.SetText(ZString.Format("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost));
+            _priceText.SetTextFormat("가격: {0:N0} <sprite name=\"CoinSack\">(총합 소모 비용: {1:N0})", _currentPrice, totalCost);
         }
 
         private void OnDestroy()

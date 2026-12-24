@@ -58,8 +58,24 @@ namespace ElementalBlacksmithStory.UI
                 .AddTo(_disposables);
 
             _view.OnSearchInputChanged
+                .Subscribe(this, static (keyword, self) => self._view.UpdateClearButtonVisibility(keyword))
+                .AddTo(_disposables);
+
+            _view.OnSearchInputChanged
                 .ThrottleLast(TimeSpan.FromMilliseconds(50))
                 .Subscribe(this, static (keyword, self) => self._view.FilterByKeyword(keyword))
+                .AddTo(_disposables);
+
+            _view.OnSearchClicked
+                .Subscribe(this, static (_, self) => self._view.SetSearchActive(true))
+                .AddTo(_disposables);
+
+            _view.OnCloseClicked
+                .Subscribe(this, static (_, self) => self._view.SetSearchActive(false))
+                .AddTo(_disposables);
+
+            _view.OnClearClicked
+                .Subscribe(this, static (_, self) => self._view.ClearSearchInput())
                 .AddTo(_disposables);
 
             _runeInventory.OnItemCountChangedAsObservable

@@ -19,7 +19,6 @@ namespace ElementalBlacksmithStory.UI
     {
         private const int MAX_AMOUNT = 99;
         private readonly MaterialsView _view;
-        private readonly SelectMaterialAmountView _selectMaterialAmountView;
         private readonly CompositeDisposable _disposables = new();
         private readonly MaterialSpriteLoader _materialSpriteLoader;
         private readonly SO_MaterialDatabase _materialDatabase;
@@ -34,7 +33,6 @@ namespace ElementalBlacksmithStory.UI
         [Inject]
         public MaterialsPresenter(
             MaterialsView view,
-            SelectMaterialAmountView selectMaterialAmountView,
             SO_MaterialDatabase materialDatabase,
             MaterialSpriteLoader materialSpriteLoader,
             IPublisher<SubmitMaterialEvent> submitMaterialPublisher,
@@ -46,7 +44,6 @@ namespace ElementalBlacksmithStory.UI
             _materialSpriteLoader = materialSpriteLoader;
             _materialDatabase = materialDatabase;
             _view = view;
-            _selectMaterialAmountView = selectMaterialAmountView;
             _submitMaterialPublisher = submitMaterialPublisher;
             _positionPublisher = positionPublisher;
             _inventory = inventory;
@@ -118,52 +115,52 @@ namespace ElementalBlacksmithStory.UI
                 })
                 .AddTo(_disposables);
 
-            _selectMaterialAmountView.OnChangedAmountAsObservable()
-                .ThrottleFirst(TimeSpan.FromMilliseconds(20))
-                .Subscribe(this, static (e, self) =>
-                {
-                    self._selectedAmount.Value = Math.Clamp(e, 0, Math.Min(MAX_AMOUNT, self._selectedItemView.MaterialCount));
-                    self._selectMaterialAmountView.SetAmount(self._selectedAmount.Value);
-                })
-                .AddTo(_disposables);
-            _selectMaterialAmountView.OnIncreaseAsObservable()
-                .ThrottleFirst(TimeSpan.FromMilliseconds(20))
-                .Subscribe(this, static (_, self) =>
-                {
-                    self._selectedAmount.Value = Math.Clamp(self._selectedAmount.Value + 1, 0, Math.Min(MAX_AMOUNT, self._selectedItemView.MaterialCount));
-                    self._selectMaterialAmountView.SetAmount(self._selectedAmount.Value);
-                })
-                .AddTo(_disposables);
+            // _selectMaterialAmountView.OnChangedAmountAsObservable()
+            //     .ThrottleFirst(TimeSpan.FromMilliseconds(20))
+            //     .Subscribe(this, static (e, self) =>
+            //     {
+            //         self._selectedAmount.Value = Math.Clamp(e, 0, Math.Min(MAX_AMOUNT, self._selectedItemView.MaterialCount));
+            //         self._selectMaterialAmountView.SetAmount(self._selectedAmount.Value);
+            //     })
+            //     .AddTo(_disposables);
+            // _selectMaterialAmountView.OnIncreaseAsObservable()
+            //     .ThrottleFirst(TimeSpan.FromMilliseconds(20))
+            //     .Subscribe(this, static (_, self) =>
+            //     {
+            //         self._selectedAmount.Value = Math.Clamp(self._selectedAmount.Value + 1, 0, Math.Min(MAX_AMOUNT, self._selectedItemView.MaterialCount));
+            //         self._selectMaterialAmountView.SetAmount(self._selectedAmount.Value);
+            //     })
+            //     .AddTo(_disposables);
 
-            _selectMaterialAmountView.OnDecreaseAsObservable()
-                .ThrottleFirst(TimeSpan.FromMilliseconds(20))
-                .Subscribe(this, static (_, self) =>
-                {
-                    self._selectedAmount.Value = Math.Clamp(self._selectedAmount.Value - 1, 0, Math.Min(MAX_AMOUNT, self._selectedItemView.MaterialCount));
-                    self._selectMaterialAmountView.SetAmount(self._selectedAmount.Value);
-                })
-                .AddTo(_disposables);
+            // _selectMaterialAmountView.OnDecreaseAsObservable()
+            //     .ThrottleFirst(TimeSpan.FromMilliseconds(20))
+            //     .Subscribe(this, static (_, self) =>
+            //     {
+            //         self._selectedAmount.Value = Math.Clamp(self._selectedAmount.Value - 1, 0, Math.Min(MAX_AMOUNT, self._selectedItemView.MaterialCount));
+            //         self._selectMaterialAmountView.SetAmount(self._selectedAmount.Value);
+            //     })
+            //     .AddTo(_disposables);
 
-            _selectMaterialAmountView.OnSubmitAsObservable()
-                .ThrottleFirst(TimeSpan.FromMilliseconds(200))
-                .Subscribe(this, static (_, self) =>
-                {
-                    if (self._selectedAmount.Value == 0) return;
-                    Debug.Log($"[MaterialPresenter] 선택한 재료: {self._selectedAmount.Value}개");
-                    self._selectedItemView.Select();
-                    self._selectedItemView.SetAmount(self._selectedAmount.Value);
-                    // self._selectedItemView.Check();
-                    self._submitMaterialPublisher.Publish(new SubmitMaterialEvent(self._selectedMaterialId, self._selectedAmount.Value));
-                    self._selectMaterialAmountView.Hide();
-                })
-                .AddTo(_disposables);
-            _selectMaterialAmountView.OnCancelAsObservable()
-                .ThrottleFirst(TimeSpan.FromMilliseconds(200))
-                .Subscribe(this, static (_, self) =>
-                {
-                    self._selectMaterialAmountView.Hide();
-                })
-                .AddTo(_disposables);
+            // _selectMaterialAmountView.OnSubmitAsObservable()
+            //     .ThrottleFirst(TimeSpan.FromMilliseconds(200))
+            //     .Subscribe(this, static (_, self) =>
+            //     {
+            //         if (self._selectedAmount.Value == 0) return;
+            //         Debug.Log($"[MaterialPresenter] 선택한 재료: {self._selectedAmount.Value}개");
+            //         self._selectedItemView.Select();
+            //         self._selectedItemView.SetAmount(self._selectedAmount.Value);
+            //         // self._selectedItemView.Check();
+            //         self._submitMaterialPublisher.Publish(new SubmitMaterialEvent(self._selectedMaterialId, self._selectedAmount.Value));
+            //         self._selectMaterialAmountView.Hide();
+            //     })
+            //     .AddTo(_disposables);
+            // _selectMaterialAmountView.OnCancelAsObservable()
+            //     .ThrottleFirst(TimeSpan.FromMilliseconds(200))
+            //     .Subscribe(this, static (_, self) =>
+            //     {
+            //         self._selectMaterialAmountView.Hide();
+            //     })
+            //     .AddTo(_disposables);
         }
 
 
@@ -199,7 +196,7 @@ namespace ElementalBlacksmithStory.UI
                 Sprite sprite = await _materialSpriteLoader.GetSprite(_selectedMaterialId, ct);
                 SO_MaterialData materialData = _materialDatabase.Get(_selectedMaterialId);
                 _selectedItemView = itemView;
-                _selectMaterialAmountView.SetData(sprite, materialData.materialName, _inventory.GetCount(materialData));
+                // _selectMaterialAmountView.SetData(sprite, materialData.materialName, _inventory.GetCount(materialData));
             }
         }
 

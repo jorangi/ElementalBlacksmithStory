@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ElementalBlacksmithStory.Data;
 
 namespace ElementalBlacksmithStory.Events
 {
@@ -8,9 +9,9 @@ namespace ElementalBlacksmithStory.Events
     public readonly struct StartShopDialogueEvent
     {
         public readonly uint dialogueId;
-        public readonly IReadOnlyDictionary<string, object> parameters;
+        public readonly IReadOnlyDictionary<string, DialogueValue> parameters;
 
-        public StartShopDialogueEvent(uint dialogueId, IReadOnlyDictionary<string, object> parameters = null)
+        public StartShopDialogueEvent(uint dialogueId, IReadOnlyDictionary<string, DialogueValue> parameters = null)
         {
             this.dialogueId = dialogueId;
             this.parameters = parameters;

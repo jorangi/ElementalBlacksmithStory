@@ -10,6 +10,7 @@ using VContainer.Unity;
 
 namespace ElementalBlacksmithStory.UI
 {
+    [Obsolete("ForgePresenter로 병합됨")]
     public class EnhanceChancePresenter : IStartable, IDisposable
     {
         private readonly SO_WeaponDatabase _weaponDatabase;
@@ -54,7 +55,7 @@ namespace ElementalBlacksmithStory.UI
 
         public void Start()
         {
-            var weapon = _weaponDatabase.Get(10001);
+            var weapon = _weaponDatabase != null ? _weaponDatabase.GetStarterWeaponOrDefault(0u) : null;
             if (weapon != null) _currentCost = weapon.basePrice;
             else _currentCost = 0;
             _currentChance = -1f;

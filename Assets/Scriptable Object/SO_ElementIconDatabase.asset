@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e603cade36046c19a1d28923bf8fd27, type: 3}
+  m_Name: SO_ElementIconDatabase
+  m_EditorClassIdentifier: ElementalBlacksmithStory::ElementalBlacksmithStory.Data.SO_ElementIconDatabase
+  _entries:
+  - _elementType: 7
+    _icon: {fileID: 21300000, guid: 2f05603360b8c8b4fa4e443399e8f333, type: 3}
+  - _elementType: 0
+    _icon: {fileID: 21300000, guid: 2f1873b65761a4440b239a03f4e61d5a, type: 3}
+  - _elementType: 1
+    _icon: {fileID: 21300000, guid: 18cdde22ddf7ef34e9774aea8a56a54a, type: 3}
+  - _elementType: 2
+    _icon: {fileID: 21300000, guid: ee33ca4769123634c9c41917e5edb1cd, type: 3}
+  - _elementType: 3
+    _icon: {fileID: 21300000, guid: 28364775e36ec1e4f94198bb4e50eae3, type: 3}
+  - _elementType: 4
+    _icon: {fileID: 21300000, guid: 72faf70cd6b5da74893ccf6846fd2b90, type: 3}
+  - _elementType: 5
+    _icon: {fileID: 21300000, guid: 0735770de83eabd4eb48ebabe574a385, type: 3}
+  - _elementType: 6
+    _icon: {fileID: 21300000, guid: 71182aa0a15cc7b498b5dde31cddf58f, type: 3}

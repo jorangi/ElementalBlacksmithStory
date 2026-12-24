@@ -1,5 +1,6 @@
 using System;
 using Cysharp.Text;
+using ElementalBlacksmithStory.Core;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -12,12 +13,17 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private GameObject panel;
         [SerializeField] private Image iconImage;
         [SerializeField] private TextMeshProUGUI materialNameText;
+        [SerializeField] private TextMeshProUGUI itemDescriptionText;
+        [SerializeField] private TextMeshProUGUI unitPriceText;
         [SerializeField] private TextMeshProUGUI finalPrice;
         [SerializeField] private TextMeshProUGUI pocketAmount;
         [SerializeField] private TextMeshProUGUI remainingWallet;
         [SerializeField] private TMP_InputField countText;
         [SerializeField] private Button decreseButton;
         [SerializeField] private Button increaseButton;
+        [SerializeField] private Button addTenButton;
+        [SerializeField] private Button addHundredButton;
+        [SerializeField] private Button maxButton;
         [SerializeField] private Button purchaseButton;
         [SerializeField] private Button submitButton;
         [SerializeField] private Button cancelButton;
@@ -39,17 +45,34 @@ namespace ElementalBlacksmithStory.UI
         /// </summary>
         /// <param name="sprite">아이템 이미지</param>
         /// <param name="name">아이템 이름</param>
+        /// <param name="description">아이템 설명</param>
         /// <param name="unitPrice">개당 단가</param>
         /// <param name="currentAmount">현재 카트 수량</param>
         /// <param name="maxAmount">최대 수량</param>
-        public void SetData(Sprite sprite, string name, ulong unitPrice, uint currentAmount, uint maxAmount)
+        /// <param name="stockCount">판매 중인 재고 수량 (0이면 이름만 표시)</param>
+        public void SetData(Sprite sprite, string name, string description, ulong unitPrice, uint currentAmount, uint maxAmount, uint stockCount = 0)
         {
             if (panel != null) panel.SetActive(true);
             gameObject.SetActive(true);
             if (iconImage != null) iconImage.sprite = sprite;
             if (materialNameText != null)
             {
-                materialNameText.SetText(ZString.Format("{0}({1:N0})", name, unitPrice));
+                if (stockCount > 0)
+                {
+                    materialNameText.SetTextFormat("{0} ({1:N0})", name, stockCount);
+                }
+                else
+                {
+                    materialNameText.SetText(name);
+                }
+            }
+            if (itemDescriptionText != null)
+            {
+                itemDescriptionText.SetText(description ?? string.Empty);
+            }
+            if (unitPriceText != null)
+            {
+                unitPriceText.SetTextFormat("개당 {0}", CurrencyFormatHelper.FormatGold(unitPrice));
             }
             MaterialCount = maxAmount;
             SetAmount(currentAmount);
@@ -70,13 +93,33 @@ namespace ElementalBlacksmithStory.UI
             {
                 if (increaseButton != null) increaseButton.interactable = false;
                 if (decreseButton != null) decreseButton.interactable = false;
+                if (addTenButton != null) addTenButton.interactable = false;
+                if (addHundredButton != null) addHundredButton.interactable = false;
+                if (maxButton != null) maxButton.interactable = false;
                 if (countText != null) countText.interactable = false;
                 return;
             }
 
+            bool canIncrease = amount < MaterialCount;
+
             if (increaseButton != null)
             {
-                increaseButton.interactable = amount < MaterialCount;
+                increaseButton.interactable = canIncrease;
+            }
+
+            if (addTenButton != null)
+            {
+                addTenButton.interactable = canIncrease;
+            }
+
+            if (addHundredButton != null)
+            {
+                addHundredButton.interactable = canIncrease;
+            }
+
+            if (maxButton != null)
+            {
+                maxButton.interactable = canIncrease;
             }
 
             if (decreseButton != null)
@@ -93,14 +136,14 @@ namespace ElementalBlacksmithStory.UI
         {
             if (pocketAmount != null)
             {
-                pocketAmount.SetText(ZString.Format("소지: {0:N0}개", ea));
+                pocketAmount.SetTextFormat("소지: {0:N0}개", ea);
             }
         }
         public void SetFinalPrice(ulong price)
         {
             if (finalPrice != null)
             {
-                finalPrice.SetText(ZString.Format("총합: <sprite name=\"CoinSack\">{0:N0}", price));
+                finalPrice.SetTextFormat("총합: {0}", CurrencyFormatHelper.FormatGoldWithIcon(price, CurrencyFormatHelper.COMPACT_COIN_ICON_PREFIX));
             }
         }
 
@@ -108,7 +151,7 @@ namespace ElementalBlacksmithStory.UI
         {
             if (remainingWallet != null)
             {
-                remainingWallet.SetText(ZString.Format("잔여금: {0:N0}", money));
+                remainingWallet.SetTextFormat("잔여금: {0}", CurrencyFormatHelper.FormatKoreanUnit(money));
             }
         }
 
@@ -135,6 +178,9 @@ namespace ElementalBlacksmithStory.UI
         {
             EnsureButtonSound(increaseButton, false);
             EnsureButtonSound(decreseButton, false);
+            EnsureButtonSound(addTenButton, true);
+            EnsureButtonSound(addHundredButton, true);
+            EnsureButtonSound(maxButton, true);
             EnsureButtonSound(submitButton, true);
             EnsureButtonSound(cancelButton, true);
         }
@@ -181,6 +227,9 @@ namespace ElementalBlacksmithStory.UI
             return _decreaseHoldButton != null ? _decreaseHoldButton.OnTickAsObservable() : decreseButton.OnClickAsObservable();
         }
 
+        public Observable<Unit> OnAddTenAsObservable() => addTenButton != null ? addTenButton.OnClickAsObservable() : Observable.Empty<Unit>();
+        public Observable<Unit> OnAddHundredAsObservable() => addHundredButton != null ? addHundredButton.OnClickAsObservable() : Observable.Empty<Unit>();
+        public Observable<Unit> OnMaxAsObservable() => maxButton != null ? maxButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnPurchaseAsObservable() => purchaseButton != null ? purchaseButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnSubmitAsObservable() => submitButton != null ? submitButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnCancelAsObservable() => cancelButton != null ? cancelButton.OnClickAsObservable() : Observable.Empty<Unit>();

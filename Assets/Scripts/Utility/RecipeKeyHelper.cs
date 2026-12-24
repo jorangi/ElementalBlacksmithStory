@@ -103,28 +103,32 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
+        /// 현재 모루 위 무기를 제외한 추가 필요 무기 재료 수량을 계산합니다.
+        /// </summary>
+        public static uint GetRequiredAdditionalWeaponCount(uint weaponId, uint recipeCount, Weapon currentWeapon)
+        {
+            if (currentWeapon != null && currentWeapon.WeaponId == weaponId)
+            {
+                return recipeCount > 1 ? recipeCount - 1 : 0;
+            }
+            return recipeCount;
+        }
+
+        /// <summary>
         /// 베이스 무기와 사용자가 선택한 재료데이터(BaseMaterialData)를 기반으로 레시피를 후보레시피로부터 탐색
         /// </summary>
         public SO_CraftRecipe FindMatchingRecipe(
             IReadOnlyDictionary<BaseMaterialData, uint> selectedMaterials,
-            IEnumerable<SO_CraftRecipe> candidateRecipes)
+            IEnumerable<SO_CraftRecipe> candidateRecipes,
+            Weapon currentWeapon = null)
         {
             if (candidateRecipes == null) return null;
-
-            int selectedMaterialCount = 0;
-            if (selectedMaterials != null)
-            {
-                foreach (var kv in selectedMaterials)
-                {
-                    if (kv.Value > 0) selectedMaterialCount++;
-                }
-            }
 
             foreach (var recipe in candidateRecipes)
             {
                 if (recipe == null || recipe.recipeMaterials == null) continue;
 
-                if (IsMatch(recipe, selectedMaterials))
+                if (IsMatch(recipe, selectedMaterials, currentWeapon))
                 {
                     return recipe;
                 }
@@ -135,29 +139,21 @@ namespace ElementalBlacksmithStory.Core
         /// <summary>
         /// 베이스 무기와 사용자가 선택한 재료(3xxxx), 그리고 무기 인벤토리에 보유 중인 무기(1xxxx)를 검사하여
         /// 후보 레시피 중 완벽히 일치(Exact Match)하는 레시피를 탐색
-        /// - 1xxxx 무기 재료: 무기 인벤토리에 요구 수량 이상 보유하고 있으면 충족
+        /// - 1xxxx 무기 재료: 현재 모루 위 무기는 1개 자동 충족, 나머지는 무기 인벤토리에 요구 수량 이상 보유하고 있으면 충족
         /// - 3xxxx 일반 재료: 사용자가 선택한 재료와 종류 및 수량이 정확히 일치해야 충족
         /// </summary>
         public SO_CraftRecipe FindMatchingRecipe(
             IReadOnlyDictionary<uint, uint> selectedMaterials,
-            IEnumerable<SO_CraftRecipe> candidateRecipes)
+            IEnumerable<SO_CraftRecipe> candidateRecipes,
+            Weapon currentWeapon = null)
         {
             if (candidateRecipes == null) return null;
-
-            int selectedMaterialCount = 0;
-            if (selectedMaterials != null)
-            {
-                foreach (var kv in selectedMaterials)
-                {
-                    if (kv.Value > 0) selectedMaterialCount++;
-                }
-            }
 
             foreach (var recipe in candidateRecipes)
             {
                 if (recipe == null || recipe.recipeMaterials == null) continue;
 
-                if (IsMatch(recipe, selectedMaterials))
+                if (IsMatch(recipe, selectedMaterials, currentWeapon))
                 {
                     return recipe;
                 }
@@ -168,28 +164,29 @@ namespace ElementalBlacksmithStory.Core
         /// <summary>
         /// 선택된 재료들 레시피 매칭 여부 판단
         /// </summary>
-        /// <param name="recipe"></param>
-        /// <param name="selectedMaterials">재료 데이터와 개수</param>
-        /// <param name="selectedMaterialCount">선택된 재료 개수</param>
-        /// <returns></returns>
-        private bool IsMatch(SO_CraftRecipe recipe, IReadOnlyDictionary<BaseMaterialData, uint> selectedMaterials)
+        private bool IsMatch(SO_CraftRecipe recipe, IReadOnlyDictionary<BaseMaterialData, uint> selectedMaterials, Weapon currentWeapon)
         {
             if (recipe == null || recipe.recipeMaterials == null) return false;
 
             int requiredMaterialCount = 0;
 
-            foreach (var req in recipe.recipeMaterials)
+            for (int i = 0; i < recipe.recipeMaterials.Count; i++)
             {
+                var req = recipe.recipeMaterials[i];
                 if (req.material == null || req.count == 0) continue;
                 uint id = req.material.Id;
 
-                // 무기 재료(베이스 무기 아님)
+                // 무기 재료 (현재 모루 위 무기는 1개 자동 충족)
                 if (IsWeaponId(id))
                 {
-                    int ownedCount = _equipmentInventory.GetCountByWeaponId(id);
-                    if (ownedCount < req.count)
+                    uint requiredCount = GetRequiredAdditionalWeaponCount(id, req.count, currentWeapon);
+                    if (requiredCount > 0)
                     {
-                        return false;
+                        int ownedCount = _equipmentInventory.GetCountByWeaponId(id, currentWeapon);
+                        if (ownedCount < requiredCount)
+                        {
+                            return false;
+                        }
                     }
                 }
                 // 일반 재료
@@ -220,28 +217,29 @@ namespace ElementalBlacksmithStory.Core
         /// <summary>
         /// 선택된 재료들 레시피 매칭 여부 판단
         /// </summary>
-        /// <param name="recipe"></param>
-        /// <param name="selectedMaterials"></param>
-        /// <param name="selectedMaterialCount"></param>
-        /// <returns></returns>
-        private bool IsMatch(SO_CraftRecipe recipe, IReadOnlyDictionary<uint, uint> selectedMaterials)
+        private bool IsMatch(SO_CraftRecipe recipe, IReadOnlyDictionary<uint, uint> selectedMaterials, Weapon currentWeapon)
         {
             if (recipe == null || recipe.recipeMaterials == null) return false;
 
             int requiredMaterialCount = 0;
 
-            foreach (var req in recipe.recipeMaterials)
+            for (int i = 0; i < recipe.recipeMaterials.Count; i++)
             {
+                var req = recipe.recipeMaterials[i];
                 if (req.material == null || req.count == 0) continue;
                 uint id = req.material.Id;
 
-                // 무기 재료(베이스 무기 아님)
+                // 무기 재료 (현재 모루 위 무기는 1개 자동 충족)
                 if (IsWeaponId(id))
                 {
-                    int ownedCount = _equipmentInventory.GetCountByWeaponId(id);
-                    if (ownedCount < req.count)
+                    uint requiredCount = GetRequiredAdditionalWeaponCount(id, req.count, currentWeapon);
+                    if (requiredCount > 0)
                     {
-                        return false;
+                        int ownedCount = _equipmentInventory.GetCountByWeaponId(id, currentWeapon);
+                        if (ownedCount < requiredCount)
+                        {
+                            return false;
+                        }
                     }
                 }
                 // 일반 재료

@@ -18,6 +18,7 @@ namespace ElementalBlacksmithStory.Core
 
         public uint Id => _id;
         public string Name => _data != null ? _data.Name : string.Empty;
+        public string Description => _data != null ? _data.description ?? string.Empty : string.Empty;
         public ulong Value => _data != null ? _data.Value : 0;
         public uint ItemId => _data != null ? _data.Id : 0;
         public uint Count => _count;

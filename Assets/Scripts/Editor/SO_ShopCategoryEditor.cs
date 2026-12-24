@@ -14,6 +14,7 @@ namespace ElementalBlacksmithStory.Editor
         private SerializedProperty _categoryIdProp;
         private SerializedProperty _displayNameProp;
         private SerializedProperty _iconProp;
+        private SerializedProperty _acceptedItemCategoriesProp;
         private SerializedProperty _minRandomPickCountProp;
         private SerializedProperty _maxRandomPickCountProp;
         private SerializedProperty _itemsProp;
@@ -30,6 +31,7 @@ namespace ElementalBlacksmithStory.Editor
             _categoryIdProp = serializedObject.FindProperty("_categoryId");
             _displayNameProp = serializedObject.FindProperty("_displayName");
             _iconProp = serializedObject.FindProperty("_icon");
+            _acceptedItemCategoriesProp = serializedObject.FindProperty("_acceptedItemCategories");
             _minRandomPickCountProp = serializedObject.FindProperty("_minRandomPickCount");
             _maxRandomPickCountProp = serializedObject.FindProperty("_maxRandomPickCount");
             _itemsProp = serializedObject.FindProperty("_items");
@@ -100,6 +102,7 @@ namespace ElementalBlacksmithStory.Editor
             EditorGUILayout.PropertyField(_categoryIdProp);
             EditorGUILayout.PropertyField(_displayNameProp);
             EditorGUILayout.PropertyField(_iconProp);
+            EditorGUILayout.PropertyField(_acceptedItemCategoriesProp, true);
 
             EditorGUILayout.Space(6);
 

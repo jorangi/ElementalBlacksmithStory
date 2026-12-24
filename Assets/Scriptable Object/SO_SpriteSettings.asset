@@ -16,3 +16,4 @@ MonoBehaviour:
   defaultWeaponSprite: {fileID: 21300000, guid: 3353ffec3b0290347876aacd5b79c391, type: 3}
   defaultNPCStandingSprite: {fileID: 21300000, guid: 8459076d53652ca4c95246e3d9553b49, type: 3}
   defaultRuneSprite: {fileID: 21300000, guid: dc011c081f186d242abc752a5a950775, type: 3}
+  defaultAccessorySprite: {fileID: 21300000, guid: 3f7f2b838a03c114f99b2fdf34516711, type: 3}

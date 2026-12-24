@@ -52,6 +52,12 @@ namespace ElementalBlacksmithStory.UI.Strategy
         }
         public ulong GetPrice(IShopItem item) => item?.Value ?? 0;
 
+        public uint GetBundleCount(IShopItem item)
+        {
+            if (item == null || (_cartPresenter != null && _cartPresenter.IsSellMode)) return 1u;
+            return item.Count > 0 ? item.Count : 1u;
+        }
+
         public bool CanInteract(IShopItem item)
         {
             if (item == null || _cartPresenter == null) return false;
@@ -63,7 +69,7 @@ namespace ElementalBlacksmithStory.UI.Strategy
             bool isUniqueItem = item.Category == ShopItemCategory.Sword || item.Category == ShopItemCategory.Bow;
             bool inCartAlready = isUniqueItem && _cartPresenter.ContainsCartItem(item.Id);
 
-            // 장비(amount를 사용하지 않음)가 이미 카트에 있거나, 잔여 소지금이 아이템 가격보다 부족하면 비활성화
+            // 장비가 이미 카트에 있거나, 잔여 소지금이 아이템 가격보다 부족하면 비활성화
             return !inCartAlready && _cartPresenter.ExpectedRemainingMoney >= item.Value;
         }
 
@@ -113,7 +119,7 @@ namespace ElementalBlacksmithStory.UI.Strategy
                 }
                 foreach (var weapon in _playerData.EquipmentInventory.GetAllActive())
                 {
-                    if (weapon != null)
+                    if (weapon != null && weapon.IsOwned)
                     {
                         results.Add(weapon);
                     }

@@ -13,12 +13,15 @@ MonoBehaviour:
   m_Name: 10505
   m_EditorClassIdentifier: Assembly-CSharp::SO_WeaponData
   weaponName: "\uC5D0\uD14C\uB974 \uBC1C\uC804 \uC7A5\uCE58"
-  atk: 8
-  ats: 1
+  baseStats:
+  - StatType: 1
+    Value: 8
+  - StatType: 2
+    Value: 1
   cost: 29600
   recipes: []
   hideOutline: 1
-  elementTypes: 06000000
+  elementTypes: 02000000
   statusEffects: []
   margin: 4.2
   basePrice: 33000

@@ -21,6 +21,7 @@ namespace ElementalBlacksmithStory.Core
             builder.Register<RecipeUnlockService>(Lifetime.Singleton);
             builder.Register<WeaponRollbackService>(Lifetime.Singleton);
             builder.Register<WeaponTreePathService>(Lifetime.Singleton);
+            builder.Register<WeaponCodexGraphService>(Lifetime.Singleton);
             builder.Register<ShopService>(Lifetime.Singleton);
             builder.Register<TradingPostService>(Lifetime.Singleton);
             builder.Register<ItemTierService>(Lifetime.Singleton);
@@ -34,6 +35,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<SettingsService>(Lifetime.Singleton).AsSelf();
 
             builder.RegisterEntryPoint<WeaponSpriteLoader>(Lifetime.Singleton).AsSelf();
+            builder.RegisterEntryPoint<AccessorySpriteLoader>(Lifetime.Singleton).AsSelf();
             builder.RegisterEntryPoint<MaterialSpriteLoader>(Lifetime.Singleton).AsSelf();
             builder.RegisterEntryPoint<RuneSpriteLoader>(Lifetime.Singleton).AsSelf();
             builder.RegisterEntryPoint<NPCStandingSpriteLoader>(Lifetime.Singleton).AsSelf();

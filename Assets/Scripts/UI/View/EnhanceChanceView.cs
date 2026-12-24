@@ -1,11 +1,14 @@
+using System;
 using System.Threading;
-using UnityEngine;
-using TMPro;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
+using ElementalBlacksmithStory.Core;
+using TMPro;
+using UnityEngine;
 
 namespace ElementalBlacksmithStory.UI
 {
+    [Obsolete("ForgeView로 통합됨")]
     public class EnhanceChanceView : MonoBehaviour
     {
         [SerializeField] private TextMeshProUGUI chanceText;
@@ -25,16 +28,16 @@ namespace ElementalBlacksmithStory.UI
         {
             if (chance < 0f)
             {
-                chanceText.SetText(
-                    ZString.Format("??% <size=\"40%\">(-{0:N0} <sprite name=\"CoinSack\">)</size>",
-                    cost));
+                chanceText.SetTextFormat(
+                    "??% <size=\"40%\">(-{0} <sprite name=\"CoinSack\">)</size>",
+                    CurrencyFormatHelper.FormatKoreanUnit(cost));
                 return;
             }
 
-            chanceText.SetText(
-                ZString.Format("{0:F2}% <size=\"40%\">(-{1:N0} <sprite name=\"CoinSack\">)</size>",
+            chanceText.SetTextFormat(
+                "{0:F2}% <size=\"40%\">(-{1} <sprite name=\"CoinSack\">)</size>",
                 chance * 100.0f,
-                cost));
+                CurrencyFormatHelper.FormatKoreanUnit(cost));
         }
 
         private const float ANIM_DURATION = 0.25f;
