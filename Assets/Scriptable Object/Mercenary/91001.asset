@@ -12,7 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b5e051bc0cc23e4094b6156ebf21b14, type: 3}
   m_Name: 91001
   m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_Mercenary
-  MercName: "\uB9AC\uC2DC\uC548\uC758 \uAC80, \uBA5C\uB9AC\uC81C"
+  MercName: "\uBA5C\uB9AC\uC81C"
+  _title: "\uB9AC\uC2DC\uC548\uC758 \uAC80"
+  SpriteId: 0
   Description: "\uAE30\uC0AC\uC600\uB358 \uC5B4\uBA38\uB2C8\uAED8 \uBC1B\uC740 \uAC80\uC744
     \uC5B4\uB9B4 \uC801\uBD80\uD130 \uBAB8\uC5D0\uC11C \uB5BC\uB193\uC9C0 \uC54A\uACE0
     \uC77C\uD3C9\uC0DD\uC744 \uAC80\uC744 \uB2E8\uB828\uD558\uBA70 \uC0B4\uC558\uB358
@@ -22,7 +24,10 @@ MonoBehaviour:
     \uC218\uB9CE\uC740 \uBB34\uACF5\uC744 \uC313\uC544 '\uB9AC\uC2DC\uC548\uC758
     \uAC80'\uC774\uB77C\uB294 \uC601\uAD11\uC2A4\uB7EC\uC6B4 \uCE6D\uD638\uB97C \uBC1B\uC558\uB2E4."
   WeaponType: 9
-  StandingImage: {fileID: 21300000, guid: d871ba0cfc9ef20458fd2648634e77c6, type: 3}
+  _cardFocus:
+    _centerX: 0.55
+    _top: 0.115
+    _width: 0.53
   BaseStats:
   - StatType: 0
     Value: 100

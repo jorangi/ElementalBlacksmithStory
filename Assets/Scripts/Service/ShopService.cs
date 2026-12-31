@@ -103,6 +103,16 @@ namespace ElementalBlacksmithStory.Core
                 return false;
             }
 
+            foreach (var (shopItem, amount) in cartItems)
+            {
+                if (shopItem == null) continue;
+                if (shopItem.Count >= 0 && amount > shopItem.Count)
+                {
+                    Debug.LogWarning($"[ShopService] 구매할 아이템({shopItem.Name})의 재고가 부족합니다.");
+                    return false;
+                }
+            }
+
             if (!_playerData.TrySpend(totalCost))
             {
                 Debug.LogWarning($"[ShopService] 골드가 부족합니다. 필요: {totalCost}, 보유: {_playerData.Money.CurrentValue}");

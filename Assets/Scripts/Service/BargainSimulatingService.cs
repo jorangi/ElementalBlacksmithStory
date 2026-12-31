@@ -52,8 +52,12 @@ namespace ElementalBlacksmithStory.Core
         private readonly Subject<(uint itemId, CustomerData customer)> _onCustomerLeft = new();
         public Observable<(uint itemId, CustomerData customer)> OnCustomerLeft => _onCustomerLeft;
 
-        // 이름 추첨 시 가비지 방지용 재사용 버퍼
+        // 이름 추첨 및 소급 시뮬레이션 시 가비지 방지용 재사용 버퍼
         private readonly List<string> _nameCandidateBuffer = new(16);
+        private readonly List<uint> _fastForwardItemBuffer = new(16);
+        private readonly List<CustomerData> _expiredCustomerBuffer = new(16);
+        private const int MAX_FAST_FORWARD_ARRIVALS_PER_GROUP = 64;
+        private float _timerScale = 1f;
         private readonly Dictionary<string, DialogueValue> _dialogueParams = new(16);
         private readonly PlayerData _playerData;
 
@@ -75,6 +79,24 @@ namespace ElementalBlacksmithStory.Core
             _playerData = playerData;
             _customerGroupDatabase = customerGroupDatabase;
             _acquireItemEventPublisher = acquireItemEventPublisher;
+        }
+
+        public void SetTimerScale(float timerScale)
+        {
+            _timerScale = timerScale > 0f ? timerScale : 1f;
+        }
+
+        private float GetScaledArrivalDelay(IShopItem item, SO_CustomerGroup group)
+        {
+            int rawDelay = group.RegisterDelay(item);
+            if (rawDelay <= 0) rawDelay = 5;
+            return Mathf.Max(0.5f, rawDelay * _timerScale);
+        }
+
+        private int GetScaledLifetime(SO_CustomerGroup group)
+        {
+            int rawLifetime = 10 * UnityEngine.Random.Range(group._minTimer, group._maxTimer);
+            return Mathf.Max(1, Mathf.RoundToInt(rawLifetime * _timerScale));
         }
 
         public IReadOnlyList<CustomerData> GetCustomers(uint itemId)
@@ -213,8 +235,7 @@ namespace ElementalBlacksmithStory.Core
             {
                 while (!ct.IsCancellationRequested)
                 {
-                    int delaySeconds = group.RegisterDelay(item);
-                    if (delaySeconds <= 0) delaySeconds = 5;
+                    float delaySeconds = GetScaledArrivalDelay(item, group);
                     // Debug.Log($"{group._customerGroupName} {delaySeconds}초 -> {DateTime.Now.AddSeconds(delaySeconds):HH:mm:ss} 도착");
                     bool isCancelled = await UniTask.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken: ct)
                         .SuppressCancellationThrow();
@@ -238,9 +259,113 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
+        /// 백그라운드 경과 시간만큼 등록된 모든 흥정 아이템의 손님 만료 및 신규 방문을 소급 처리합니다.
+        /// </summary>
+        public void FastForward(double elapsedSeconds)
+        {
+            if (elapsedSeconds <= 0.0 || _registeredItems.Count == 0 || _customerGroupDatabase == null) return;
+
+            var customerGroups = _customerGroupDatabase.GetAll();
+            _fastForwardItemBuffer.Clear();
+            foreach (var kvp in _registeredItems)
+            {
+                _fastForwardItemBuffer.Add(kvp.Key);
+            }
+
+            for (int itemIdx = 0; itemIdx < _fastForwardItemBuffer.Count; itemIdx++)
+            {
+                uint itemId = _fastForwardItemBuffer[itemIdx];
+                if (!_registeredItems.TryGetValue(itemId, out var item) || item == null) continue;
+
+                // 기존 루틴(방문/체류) 모두 취소 후 새 토큰 발급
+                if (_itemCts.TryGetValue(itemId, out var prevCts))
+                {
+                    prevCts.Cancel();
+                    prevCts.Dispose();
+                }
+                var newCts = new CancellationTokenSource();
+                _itemCts[itemId] = newCts;
+
+                if (_activeGroupRoutines.TryGetValue(itemId, out var activeSet))
+                {
+                    activeSet.Clear();
+                }
+
+                // 1. 기존 대기 손님 중 만료된 손님 퇴장, 생존 손님은 남은 시간으로 체류 루틴 재개
+                if (_bargainCustomers.TryGetValue(itemId, out var customers))
+                {
+                    _expiredCustomerBuffer.Clear();
+                    for (int c = 0; c < customers.Count; c++)
+                    {
+                        if (customers[c].IsExpired)
+                        {
+                            _expiredCustomerBuffer.Add(customers[c]);
+                        }
+                    }
+
+                    for (int c = 0; c < _expiredCustomerBuffer.Count; c++)
+                    {
+                        var expired = _expiredCustomerBuffer[c];
+                        if (customers.Remove(expired))
+                        {
+                            _onCustomerLeft.OnNext((itemId, expired));
+                            expired.Dispose();
+                        }
+                    }
+                    _expiredCustomerBuffer.Clear();
+
+                    for (int c = 0; c < customers.Count; c++)
+                    {
+                        StartCustomerLifetimeRoutine(itemId, customers[c]);
+                    }
+                }
+
+                // 2. 경과 시간 동안 적격 그룹별 신규 방문 소급 및 방문 루틴 재개
+                if (customerGroups == null || customerGroups.Count == 0) continue;
+                var elements = (item is Weapon weapon && weapon.Data != null) ? weapon.Data.elementTypes : null;
+
+                for (int g = 0; g < customerGroups.Count; g++)
+                {
+                    var group = customerGroups[g];
+                    if (group == null || !group.IsItemEligible(item.Category, elements)) continue;
+
+                    double remaining = elapsedSeconds;
+                    int steps = 0;
+                    bool isGroupFull = false;
+
+                    while (remaining > 0.0 && steps < MAX_FAST_FORWARD_ARRIVALS_PER_GROUP)
+                    {
+                        float delaySeconds = GetScaledArrivalDelay(item, group);
+                        if (delaySeconds > remaining) break;
+
+                        remaining -= delaySeconds;
+                        steps++;
+
+                        int rolledLifetime = GetScaledLifetime(group);
+                        // 백그라운드 중에 왔다가 이미 떠난 손님은 객체 생성 없이 스킵
+                        if (rolledLifetime <= remaining) continue;
+
+                        if (!TryAddCustomer(item, group, rolledLifetime, remaining))
+                        {
+                            isGroupFull = true;
+                            break;
+                        }
+                    }
+
+                    if (!isGroupFull)
+                    {
+                        StartRoutineForGroup(item, group, newCts.Token);
+                    }
+                }
+            }
+
+            _fastForwardItemBuffer.Clear();
+        }
+
+        /// <summary>
         /// 해당 그룹에서 아직 방문하지 않은 손님을 추첨하여 추가
         /// </summary>
-        private bool TryAddCustomer(IShopItem item, SO_CustomerGroup group)
+        private bool TryAddCustomer(IShopItem item, SO_CustomerGroup group, int? lifetimeOverride = null, double arrivedSecondsAgo = 0.0)
         {
             if (group == null || item == null) return false;
 
@@ -250,6 +375,8 @@ namespace ElementalBlacksmithStory.Core
                 _bargainCustomers[item.Id] = customers;
             }
 
+            int resolvedLifetime = lifetimeOverride ?? GetScaledLifetime(group);
+
             var groupNames = group._customerNames;
             if (groupNames == null || groupNames.Count == 0)
             {
@@ -257,7 +384,7 @@ namespace ElementalBlacksmithStory.Core
                 {
                     if (customers[i].Group == group) return false;
                 }
-                var defaultCustomer = new CustomerData(group, item);
+                var defaultCustomer = new CustomerData(group, item, resolvedLifetime, arrivedSecondsAgo);
                 customers.Add(defaultCustomer);
                 _onCustomerArrived.OnNext((item.Id, defaultCustomer));
                 StartCustomerLifetimeRoutine(item.Id, defaultCustomer);
@@ -289,7 +416,7 @@ namespace ElementalBlacksmithStory.Core
             string chosenName = _nameCandidateBuffer[chosenIdx];
             _nameCandidateBuffer.Clear();
 
-            var newCustomer = new CustomerData(group, item);
+            var newCustomer = new CustomerData(group, item, resolvedLifetime, arrivedSecondsAgo);
             newCustomer.SetCustomerName(chosenName);
             customers.Add(newCustomer);
 
@@ -303,7 +430,7 @@ namespace ElementalBlacksmithStory.Core
         /// </summary>
         private void StartCustomerLifetimeRoutine(uint itemId, CustomerData customer)
         {
-            if (customer == null || customer.Lifetime <= 0) return;
+            if (customer == null || customer.RemainingLifetimeSeconds <= 0.0) return;
             if (!_itemCts.TryGetValue(itemId, out var itemCts)) return;
 
             SimulateCustomerLifetimeRoutine(itemId, customer, itemCts.Token).Forget();
@@ -314,10 +441,14 @@ namespace ElementalBlacksmithStory.Core
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(itemCt, customer.CancellationToken);
             try
             {
-                bool isCancelled = await UniTask.Delay(TimeSpan.FromSeconds(customer.Lifetime), cancellationToken: linkedCts.Token)
-                    .SuppressCancellationThrow();
+                double remainingSeconds = customer.RemainingLifetimeSeconds;
+                if (remainingSeconds > 0.0)
+                {
+                    bool isCancelled = await UniTask.Delay(TimeSpan.FromSeconds(remainingSeconds), DelayType.Realtime, cancellationToken: linkedCts.Token)
+                        .SuppressCancellationThrow();
 
-                if (isCancelled || linkedCts.IsCancellationRequested) return;
+                    if (isCancelled || linkedCts.IsCancellationRequested) return;
+                }
 
                 Debug.Log($"[BargainSimulatingService] 손님 '{customer.Name}'의 잔류 시간({customer.Lifetime}초)이 만료되어 퇴장합니다.");
                 RemoveCustomer(itemId, customer);
@@ -337,13 +468,13 @@ namespace ElementalBlacksmithStory.Core
             if (item == null || customer == null) return;
 
             _dialogueParams["itemType"] = item.Category.ToString();
-            _dialogueParams["itemCount"] = item.Count;
+            _dialogueParams["itemCount"] = (uint)item.Count;
             _dialogueParams["itemName"] = item.Name;
             _dialogueParams["npcName"] = customer.Name;
             _dialogueParams["price"] = currentPrice;
             _dialogueParams["askPrice"] = askPrice;
             _dialogueParams["priceGap"] = askPrice >= prevPrice ? askPrice - prevPrice : prevPrice - askPrice;
-            _dialogueParams["unitPrice"] = item.Count > 0 ? currentPrice / item.Count : currentPrice;
+            _dialogueParams["unitPrice"] = currentPrice / (ulong)Math.Max(1, item.Count);
             _dialogueParams["prevPrice"] = prevPrice;
             _dialogueParams["firstPrice"] = customer.FirstOfferPrice;
             _dialogueParams["askRatio"] = prevPrice > 0 ? (float)askPrice / prevPrice : 1.0f;
@@ -356,7 +487,7 @@ namespace ElementalBlacksmithStory.Core
             }
             _dialogueParams["itemElement"] = element;
             _dialogueParams["groupName"] = customer.Group != null ? customer.Group._customerGroupName : string.Empty;
-            _dialogueParams["baseValue"] = item.Value * (item.Count > 0 ? (ulong)item.Count : 1UL);
+            _dialogueParams["baseValue"] = item.Value * (ulong)Math.Max(1, item.Count);
         }
 
         /// <summary>
@@ -393,7 +524,7 @@ namespace ElementalBlacksmithStory.Core
             {
                 _acquireItemEventPublisher.Publish(new AcquireItemEvent(
                     itemId: item.ItemId,
-                    amount: item.Count,
+                    amount: (uint)item.Count,
                     sender: "BargainSimulatingService",
                     target: "player",
                     reason: "Withdraw"
@@ -488,7 +619,7 @@ namespace ElementalBlacksmithStory.Core
         public string SettleBargain(IShopItem item, CustomerData customer, ulong finalPrice, ulong askPrice = 0, ulong prevPrice = 0)
         {
             _playerData.AddMoney(finalPrice);
-            ulong unitPrice = item.Count > 0 ? (finalPrice / item.Count) : finalPrice;
+            ulong unitPrice = finalPrice / (ulong)Math.Max(1, item.Count);
             _playerData.RecordTradePrice(item.ItemId, unitPrice, item.Value);
 
             ulong aPrice = askPrice > 0 ? askPrice : finalPrice;

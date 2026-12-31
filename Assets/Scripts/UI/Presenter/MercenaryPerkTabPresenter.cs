@@ -11,14 +11,17 @@ namespace ElementalBlacksmithStory.UI
         private readonly CompositeDisposable _viewDisposables = new();
         private readonly CompositeDisposable _disposables = new();
         private readonly MercenaryPerkTabView _view;
+        private readonly MercenaryPerkSelectPresenter _selectPresenter;
         private MercenaryData _data;
         private int _expandedIndex = -1;
 
         public MercenaryPerkTabPresenter(
-            MercenaryPerkTabView view
+            MercenaryPerkTabView view,
+            MercenaryPerkSelectPresenter selectPresenter
         )
         {
             _view = view;
+            _selectPresenter = selectPresenter;
         }
 
         public void Start()
@@ -31,6 +34,10 @@ namespace ElementalBlacksmithStory.UI
 
             _view.OnResetClickAsObservable
                 .Subscribe(this, static (_, self) => self.HandleResetClick())
+                .AddTo(_viewDisposables);
+
+            _selectPresenter.OnPerkSelectedAsObservable
+                .Subscribe(this, static (_, self) => self.RefreshPerks())
                 .AddTo(_viewDisposables);
         }
 
@@ -52,11 +59,16 @@ namespace ElementalBlacksmithStory.UI
                 return;
             }
 
+            RefreshPerks();
+        }
+
+        private void RefreshPerks()
+        {
+            if (_data == null || _view == null) return;
+
+            _expandedIndex = -1;
             IReadOnlyList<PerkSlotData> slots = _data.PerkSlots;
-            if (_view != null)
-            {
-                _view.SetPerks(slots, CanResetPerks(slots));
-            }
+            _view.SetPerks(slots, CanResetPerks(slots));
         }
 
         private void HandleNodeClick(int slotIndex)
@@ -83,6 +95,7 @@ namespace ElementalBlacksmithStory.UI
 
         private void OnSelectPerkRequested(int slotIndex)
         {
+            _selectPresenter.Open(_data, slotIndex);
         }
 
         private void HandleResetClick()

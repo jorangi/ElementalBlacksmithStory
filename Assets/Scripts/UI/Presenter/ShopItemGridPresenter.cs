@@ -104,6 +104,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly ShopCartPresenter _shopCartPresenter;
         private readonly ShopService _shopService;
         private readonly TradingPostService _tradingPostService;
+        private readonly RecieveSettledAuctionItemPresenter _recieveSettledAuctionItemPresenter;
         private readonly List<IShopItem> _displayedItems = new(64);
         private readonly Dictionary<uint, int> _idToIndex = new(64);
         private readonly CompositeDisposable _disposables = new();
@@ -130,7 +131,8 @@ namespace ElementalBlacksmithStory.UI
             IItemShopFactory itemShopFactory,
             ShopCartPresenter shopCartPresenter,
             ShopService shopService,
-            TradingPostService tradingPostService
+            TradingPostService tradingPostService,
+            RecieveSettledAuctionItemPresenter recieveSettledAuctionItemPresenter = null
         )
         {
             _playerData = playerData;
@@ -145,16 +147,27 @@ namespace ElementalBlacksmithStory.UI
             _shopCartPresenter = shopCartPresenter;
             _shopService = shopService;
             _tradingPostService = tradingPostService;
+            _recieveSettledAuctionItemPresenter = recieveSettledAuctionItemPresenter;
 
             _shopAdapter = new SlotAdapter(this);
             _bargainAdapter = new SlotAdapter(this);
 
+            //플레이어 보유한 돈
             playerData.Money.Subscribe(this, static (_, self) =>
             {
                 self.UpdateAllItemsAffordability();
             }).AddTo(_disposables);
 
+            //상점 카트
             _shopCartPresenter?.OnCartChanged
+                .Subscribe(this, static (_, self) =>
+                {
+                    self.UpdateAllItemsAffordability();
+                })
+                .AddTo(_disposables);
+
+            // 구매로 줄어든 재고와 품절 상태 반영
+            _shopService?.OnPurchaseSuccessAsObservable
                 .Subscribe(this, static (_, self) =>
                 {
                     self.UpdateAllItemsAffordability();
@@ -188,6 +201,17 @@ namespace ElementalBlacksmithStory.UI
                 }).AddTo(_disposables);
 
             _tradingPostService.HighestBids.CollectionChanged += OnHighestBidsChanged;
+
+            // 경매 회차 갱신 시 경매 탭이 열려 있으면 그리드 새로고침
+            _tradingPostService.OnAuctionRefreshedAsObservable
+                .Subscribe(this, static (_, self) =>
+                {
+                    if (self._strategy is BidModeStrategy)
+                    {
+                        self.RefreshGridAsync().Forget();
+                    }
+                })
+                .AddTo(_disposables);
 
             // 재료 인벤토리 수량 변경 시 실시간 그리드 갱신
             _materialInventory?.OnItemCountChangedAsObservable
@@ -295,7 +319,7 @@ namespace ElementalBlacksmithStory.UI
                 }
                 else if (!UpdateDisplayedPocketAmounts(data.item.Id))
                 {
-                    var item = new MaterialShopItem(data.item, data.count);
+                    var item = new MaterialShopItem(data.item, (int)data.count);
                     if (_categoryFilter == null || _categoryFilter(item))
                     {
                         AddItem(item);
@@ -345,6 +369,7 @@ namespace ElementalBlacksmithStory.UI
         public void HideShop()
         {
             StopRefreshTimer();
+            _recieveSettledAuctionItemPresenter?.SetAuctionTabActive(false);
         }
 
         /// <summary>
@@ -411,8 +436,17 @@ namespace ElementalBlacksmithStory.UI
 
                 if (_strategy is ITimedShopMode)
                 {
+                    _view.ShowRefreshTimer();
+                }
+                else
+                {
+                    _view.HideRefreshTimer();
+                }
+
+                if (_strategy is IRefreshableShopMode)
+                {
                     _view.ShowRefreshButton();
-                    _view.SetRefreshButtonInteractable(_strategy is IRefreshableShopMode);
+                    _view.SetRefreshButtonInteractable(true);
                 }
                 else
                 {
@@ -423,6 +457,7 @@ namespace ElementalBlacksmithStory.UI
                 {
                     _view.ShowRegisterCard(_displayedItems.Count);
                 }
+                _recieveSettledAuctionItemPresenter?.SetAuctionTabActive(_strategy is BidModeStrategy);
             }
             catch (OperationCanceledException)
             {
@@ -476,10 +511,13 @@ namespace ElementalBlacksmithStory.UI
 #endif
             bool isUniqueItem = item.Category == ShopItemCategory.Sword || item.Category == ShopItemCategory.Bow;
             ulong price = _strategy != null ? _strategy.GetPrice(item) : item.Value;
-            uint bundleCount = _strategy != null ? _strategy.GetBundleCount(item) : 1u;
+            int bundleCount = _strategy != null ? _strategy.GetBundleCount(item) : 1;
+
+            // 일반 상점 구매 탭의 수량만 재고이고, 경매와 흥정은 묶음 수량
+            bool isStock = !_isSellMode && _strategy is StandardShopModeStrategy;
 
             bool iconCached = TryGetCachedItemIcon(item, out Sprite icon);
-            itemView.SetData(item.Id, item.Name, price, icon, isUniqueItem, bundleCount);
+            itemView.SetData(item.Id, item.Name, price, icon, isUniqueItem, bundleCount, isStock);
 
             if (isUniqueItem)
             {
@@ -683,12 +721,9 @@ namespace ElementalBlacksmithStory.UI
                         TimeSpan remaining = timedShopMode.RemainingTime;
                         self._view.SetRefreshTimer(remaining.Minutes, remaining.Seconds, timedShopMode.TimerPrefix);
 
-                        if (remaining <= TimeSpan.Zero)
+                        if (remaining <= TimeSpan.Zero && self._strategy is IRefreshableShopMode refreshStrategy)
                         {
-                            if (self._strategy is IRefreshableShopMode refreshStrategy)
-                            {
-                                refreshStrategy.OnRefresh();
-                            }
+                            refreshStrategy.OnRefresh();
                             self.RefreshGridAsync().Forget();
                         }
                     }

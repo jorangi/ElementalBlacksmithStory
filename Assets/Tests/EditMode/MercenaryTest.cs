@@ -59,6 +59,44 @@ namespace ElementalBlacksmithStory.Test
             Assert.IsNull(_playerData.GetMercenary(999999));
         }
         [Test]
+        public void MercenaryData_LevelUp_UnlocksOnlyReachedPerkSlots()
+        {
+            var so = ScriptableObject.CreateInstance<SO_Mercenary>();
+            var mercenary = new MercenaryData(so);
+            Assert.AreEqual(so.PerkUnlockLevels.Count, mercenary.PerkSlots.Count);
+
+            int target = so.PerkUnlockLevels[1];
+            mercenary.LevelUp(target - 1 - mercenary.Level);
+            Assert.AreEqual(PerkSlotState.Selectable, mercenary.PerkSlots[0].State);
+            Assert.AreEqual(PerkSlotState.Locked, mercenary.PerkSlots[1].State);
+
+            mercenary.LevelUp();
+            Assert.AreEqual(target, mercenary.Level);
+            Assert.AreEqual(PerkSlotState.Selectable, mercenary.PerkSlots[1].State);
+            Assert.AreEqual(PerkSlotState.Locked, mercenary.PerkSlots[2].State);
+
+            Object.DestroyImmediate(so);
+        }
+        [Test]
+        public void MercenaryData_LevelUp_KeepsSelectedPerk()
+        {
+            var so = ScriptableObject.CreateInstance<SO_Mercenary>();
+            var perk = ScriptableObject.CreateInstance<SO_PerkData>();
+            perk.name = "60001";
+            var mercenary = new MercenaryData(so);
+            Assert.IsFalse(mercenary.TrySelectPerk(0, perk));
+
+            mercenary.LevelUp(so.PerkUnlockLevels[0]);
+            Assert.IsTrue(mercenary.TrySelectPerk(0, perk));
+
+            mercenary.LevelUp(so.PerkUnlockLevels[1]);
+            Assert.AreEqual(PerkSlotState.Selected, mercenary.PerkSlots[0].State);
+            Assert.AreEqual(perk.Id, mercenary.PerkSlots[0].PerkId);
+
+            Object.DestroyImmediate(perk);
+            Object.DestroyImmediate(so);
+        }
+        [Test]
         public void MercenaryData_EquipAndUnequipWeapon_UpdatesStats()
         {
             var so = _database.Get(90003);

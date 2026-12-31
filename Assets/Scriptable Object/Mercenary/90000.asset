@@ -12,7 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b5e051bc0cc23e4094b6156ebf21b14, type: 3}
   m_Name: 90000
   m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_Mercenary
-  MercName: "\uB2F9\uC2E0, \uD53C\uC544\uB2C8"
+  MercName: "\uD53C\uC544\uB2C8"
+  _title: "\uB2F9\uC2E0"
   Description: "\uD604\uC7AC \uAC00\uC7A5 \uC6A9\uC0AC\uC5D0 \uAC00\uAE4C\uC6B4 \uB2F9\uC2E0\uC740
     \uC555\uB3C4\uC801\uC778 \uC7AC\uB2A5\uC744 \uC9C0\uB154\uC73C\uB098, \uB2F9\uC2E0\uC740
     \uADE0\uD615\uC774 \uC720\uC9C0\uB418\uB294 \uD604\uC7AC \uADF8 \uC7AC\uB2A5\uC744

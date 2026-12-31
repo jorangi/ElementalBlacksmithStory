@@ -1,9 +1,6 @@
 using System;
-using System.Threading;
-using Cysharp.Threading.Tasks;
 using LitMotion;
 using LitMotion.Extensions;
-using R3;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -13,16 +10,13 @@ namespace ElementalBlacksmithStory.UI
     {
         [SerializeField] private Image _rootPanel;
         private const float ANIM_DURATION = 0.1f;
-        private CancellationTokenSource _cts = new();
         [SerializeField] private Color rootPanelColor;
         private MotionHandle _motionHandle;
+        private Action _onHideComplete;
 
-        public async UniTask Show(CancellationToken ct = default)
+        public void Show()
         {
             if (_rootPanel == null) return;
-
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
 
             _rootPanel.gameObject.SetActive(true);
 
@@ -32,37 +26,33 @@ namespace ElementalBlacksmithStory.UI
                     .WithEase(Ease.Linear)
                     .BindToColor(_rootPanel)
                     .AddTo(_rootPanel);
-
-            await _motionHandle.ToUniTask(_cts.Token)
-                            .SuppressCancellationThrow();
         }
 
-        public async UniTask Hide(CancellationToken ct = default)
+        public void Hide()
         {
             if (_rootPanel == null) return;
 
-            _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
-
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
 
+            if (!_rootPanel.gameObject.activeSelf) return;
+
+            _onHideComplete ??= OnHideComplete;
 
             _motionHandle = LMotion.Create(rootPanelColor, Color.clear, ANIM_DURATION)
                             .WithEase(Ease.Linear)
+                            .WithOnComplete(_onHideComplete)
                             .BindToColor(_rootPanel)
                             .AddTo(_rootPanel);
+        }
 
-            await _motionHandle.ToUniTask(_cts.Token)
-                            .SuppressCancellationThrow();
-
-            _rootPanel.gameObject.SetActive(false);
+        private void OnHideComplete()
+        {
+            if (_rootPanel != null) _rootPanel.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
         {
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
-            _cts?.Cancel();
-            _cts?.Dispose();
         }
     }
 }

@@ -13,7 +13,7 @@ namespace ElementalBlacksmithStory.Core
         private readonly SO_RuneData _data;
 
         public SO_RuneData Data => _data;
-        public readonly uint _count;
+        private int _count;
         private readonly uint _id;
 
         public uint Id => _id;
@@ -21,29 +21,31 @@ namespace ElementalBlacksmithStory.Core
         public string Description => _data != null ? _data.description ?? string.Empty : string.Empty;
         public ulong Value => _data != null ? _data.Value : 0;
         public uint ItemId => _data != null ? _data.Id : 0;
-        public uint Count => _count;
+        public int Count => _count;
         public ShopItemCategory Category => ShopItemCategory.Rune;
 
         [Inject]
         public Rune(SO_RuneData data) : this(data, 1)
         {
         }
-        public Rune(SO_RuneData data, uint count)
+        public Rune(SO_RuneData data, int count)
         {
             _data = data;
-            _count = count > 0 ? count : 1;
+            _count = count;
             _id = data != null ? data.Id : 0;
         }
 
-        public Rune(SO_RuneData data, uint count, uint customId)
+        public Rune(SO_RuneData data, int count, uint customId)
         {
             _data = data;
-            _count = count > 0 ? count : 1;
+            _count = count;
             _id = customId;
         }
 
         public void OnPurchased(IInventoryContext context, uint amount)
         {
+            // 지급 이벤트를 받은 UI가 줄어든 재고를 읽도록 먼저 차감
+            if (_count > 0) _count -= (int)amount;
             if (_data != null)
             {
                 context.AcquireItemPublisher.Publish(new AcquireItemEvent(_data.Id, amount, sender: "Shop", reason: "Shop_Purchase"));

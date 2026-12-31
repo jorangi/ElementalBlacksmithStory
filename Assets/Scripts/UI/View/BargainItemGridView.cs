@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
@@ -9,7 +8,6 @@ using LitMotion.Extensions;
 using R3;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Pool;
 using UnityEngine.UI;
 
 namespace ElementalBlacksmithStory.UI
@@ -26,8 +24,7 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private RectTransform _auctionUI;
         [SerializeField] private RectTransform _rect;
         [SerializeField] private RectTransform _registerUI;
-        [SerializeField] private GameObject _itemCardPrefab;
-        [SerializeField] private Transform _container;
+        [SerializeField] private VirtualizedGridScrollView _scrollView;
         [SerializeField] private SO_ElementIconDatabase _elementIconDatabase;
         [SerializeField] private CategoryTab[] _tabs;
         [SerializeField] private Button _cancelButton;
@@ -35,16 +32,10 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private Color _defaultTabColor;
         [SerializeField] private Color _selectedTabColor;
         [SerializeField] private RectTransform _indicator;
-        [SerializeField] RectTransform Bubble;
-        [SerializeField] TextMeshProUGUI bubbleText;
-        [SerializeField] TextMeshProUGUI npcName;
+        [SerializeField] private GameObject _equipmentShopKeeper;
 
-        private readonly List<BargainRegisterItemView> _itemCards = new();
-        private IObjectPool<BargainRegisterItemView> _itemCardPool;
         private readonly Subject<ItemCategory> _onCategory = new();
         public Observable<ItemCategory> OnCategoryAsObservable => _onCategory;
-        private readonly Subject<BargainRegisterItemView> _onCardClick = new();
-        public Observable<BargainRegisterItemView> OnCardClick => _onCardClick;
         private CancellationTokenSource _cts = new();
         private MotionHandle _motionHandle = new();
         private MotionHandle _indicatorMotionHandle = new();
@@ -53,32 +44,6 @@ namespace ElementalBlacksmithStory.UI
 
         private void Awake()
         {
-            _itemCardPool = new ObjectPool<BargainRegisterItemView>(
-                createFunc: () =>
-                {
-                    var card = Instantiate(_itemCardPrefab, _container).GetComponent<BargainRegisterItemView>();
-
-                    card.OnButtonAsObservable()
-                        .Subscribe((this, card), static (_, state) => state.Item1._onCardClick.OnNext(state.card))
-                        .AddTo(card);
-                    return card;
-                },
-                actionOnGet: card =>
-                {
-                    if (card != null) card.gameObject.SetActive(true);
-                },
-                actionOnRelease: card =>
-                {
-                    if (card != null) card.gameObject.SetActive(false);
-                },
-                actionOnDestroy: card =>
-                {
-                    if (card != null) Destroy(card.gameObject);
-                },
-                defaultCapacity: 20,
-                maxSize: 100
-            );
-
             for (int i = 0; i < _tabs.Length; i++)
             {
                 var tab = _tabs[i];
@@ -123,7 +88,7 @@ namespace ElementalBlacksmithStory.UI
             if (targetRect == null) return;
 
             float targetX = targetRect.localPosition.x + targetRect.rect.center.x;
-            Vector3 to = new Vector3(targetX, _indicator.localPosition.y, _indicator.localPosition.z);
+            Vector3 to = new(targetX, _indicator.localPosition.y, _indicator.localPosition.z);
             MoveIndicator(to);
         }
         public Observable<Unit> OnRegisterButtonAsObservable()
@@ -144,62 +109,35 @@ namespace ElementalBlacksmithStory.UI
             }
             return _cancelButton.OnClickAsObservable();
         }
-        public BargainRegisterItemView CreatItem(
-            uint id,
-            Sprite sprite,
-            uint amount = 1,
-            bool isEquipment = false,
-            ElementType elementType = ElementType.None,
-            Sprite[] runeImages = null,
-            int runeSlotCount = 0)
+        public void InitializeGrid(IVirtualScrollAdapter adapter)
         {
-            var card = _itemCardPool.Get();
-            Sprite elementIcon = isEquipment ? ResolveElementIcon(elementType) : null;
-            card.SetData(id, sprite, amount, isEquipment, elementIcon, elementType, runeImages, runeSlotCount);
-            _itemCards.Add(card);
-            return card;
+            if (_scrollView == null)
+            {
+                Debug.LogError("[BargainItemGridView] _scrollView가 없습니다.");
+                return;
+            }
+            _scrollView.Initialize(adapter);
         }
 
-        private Sprite ResolveElementIcon(ElementType elementType)
+        public void RefreshGrid(bool resetScroll = false)
+        {
+            if (_scrollView != null)
+                _scrollView.Refresh(resetScroll);
+        }
+
+        public void RefreshGridItem(int dataIndex)
+        {
+            if (_scrollView != null)
+                _scrollView.RefreshItem(dataIndex);
+        }
+
+        public Sprite ResolveElementIcon(ElementType elementType)
         {
             return _elementIconDatabase != null ? _elementIconDatabase.GetIcon(elementType) : null;
         }
-        public void SetCardChecked(uint id, bool isChecked, uint amount = 1)
-        {
-            for (int i = 0; i < _itemCards.Count; i++)
-            {
-                if (_itemCards[i].ItemId == id)
-                {
-                    if (isChecked)
-                    {
-                        _itemCards[i].SetAmount(amount);
-                        _itemCards[i].Check(true);
-                    }
-                    else
-                    {
-                        _itemCards[i].Check(false);
-                    }
-                    break;
-                }
-            }
-        }
-        public void UnCheckAll()
-        {
-            for (int i = 0; i < _itemCards.Count; i++)
-            {
-                _itemCards[i].Check(false);
-            }
-        }
-        public void Clear()
-        {
-            for (int i = 0; i < _itemCards.Count; i++)
-            {
-                _itemCardPool.Release(_itemCards[i]);
-            }
-            _itemCards.Clear();
-        }
         public void Show()
         {
+            _equipmentShopKeeper.SetActive(false);
             _auctionUI.gameObject.SetActive(true);
             _rect.gameObject.SetActive(true);
             _registerUI.gameObject.SetActive(true);

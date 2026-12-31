@@ -18,7 +18,11 @@ namespace ElementalBlacksmithStory.UI.Strategy
         private readonly PlayerData _playerData;
         private readonly IItemShopFactory _itemShopFactory;
 
-        private readonly List<IShopItem> _shopBuyGoods = new();
+        /// <summary>
+        /// 상점별 진열 상품. 재입고 전까지 유지되어 상점을 다시 열어도 남은 재고가 이어짐
+        /// </summary>
+        private readonly Dictionary<MarketType, List<IShopItem>> _goodsByShop = new();
+        private List<IShopItem> _shopBuyGoods = new();
         private readonly ShopService _shopService;
         private SO_ShopData _shopData;
 
@@ -46,16 +50,23 @@ namespace ElementalBlacksmithStory.UI.Strategy
 
             if (_shopService.GetRemainingRefreshTime(_shopData) <= TimeSpan.Zero)
             {
-                _shopService.RefreshShop(_shopData);
+                OnRefresh();
+                return;
+            }
+
+            if (_goodsByShop.TryGetValue(_shopData.ShopType, out var goods))
+            {
+                _shopBuyGoods = goods;
+                return;
             }
             LoadShopGoods();
         }
         public ulong GetPrice(IShopItem item) => item?.Value ?? 0;
 
-        public uint GetBundleCount(IShopItem item)
+        public int GetBundleCount(IShopItem item)
         {
-            if (item == null || (_cartPresenter != null && _cartPresenter.IsSellMode)) return 1u;
-            return item.Count > 0 ? item.Count : 1u;
+            if (item == null || (_cartPresenter != null && _cartPresenter.IsSellMode)) return 1;
+            return item.Count;
         }
 
         public bool CanInteract(IShopItem item)
@@ -66,6 +77,8 @@ namespace ElementalBlacksmithStory.UI.Strategy
             if (_cartPresenter.IsSellMode) return true;
 
             // 구매
+            if (item.Count == 0) return false;
+
             bool isUniqueItem = item.Category == ShopItemCategory.Sword || item.Category == ShopItemCategory.Bow;
             bool inCartAlready = isUniqueItem && _cartPresenter.ContainsCartItem(item.Id);
 
@@ -93,7 +106,7 @@ namespace ElementalBlacksmithStory.UI.Strategy
             {
                 // 이외 아이템은 수량 선택 모달창 오픈
                 _uiBackPanelPresenter.Show();
-                _cartPresenter.OpenAmountModal(item).Forget();
+                _cartPresenter.OpenAmountModal(item);
             }
         }
 
@@ -107,14 +120,14 @@ namespace ElementalBlacksmithStory.UI.Strategy
                 {
                     if (pair.Key != null && pair.Value > 0)
                     {
-                        results.Add(new MaterialShopItem(pair.Key, pair.Value));
+                        results.Add(new MaterialShopItem(pair.Key, (int)pair.Value));
                     }
                 }
                 foreach (var pair in _playerData.RuneInventory.GetAll())
                 {
                     if (pair.Key != null && pair.Value > 0)
                     {
-                        results.Add(new Rune(pair.Key, pair.Value));
+                        results.Add(new Rune(pair.Key, (int)pair.Value));
                     }
                 }
                 foreach (var weapon in _playerData.EquipmentInventory.GetAllActive())
@@ -142,6 +155,12 @@ namespace ElementalBlacksmithStory.UI.Strategy
         }
         private void LoadShopGoods()
         {
+            if (!_goodsByShop.TryGetValue(_shopData.ShopType, out _shopBuyGoods))
+            {
+                _shopBuyGoods = new List<IShopItem>();
+                _goodsByShop[_shopData.ShopType] = _shopBuyGoods;
+            }
+
             _shopBuyGoods.Clear();
             var stockedItem = _shopData.AllStockedItems;
             for (int i = 0; i < stockedItem.Count; i++)

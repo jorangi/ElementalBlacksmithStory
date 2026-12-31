@@ -86,7 +86,7 @@ namespace ElementalBlacksmithStory.Core
         }
 
         /// <summary>
-        /// 잠긴 슬롯에 남아있는 룬의 해제 비용 산정 (일반 해제 비용 × 설정 배율, 기본 2배)
+        /// 잠긴 슬롯에 남아있는 룬의 해제 비용 산정 (일반 해제 비용 x 설정 배율, 기본 2배)
         /// </summary>
         public ulong CalculateLockedRuneUnequipCost(SO_RuneData runeData, Weapon weapon)
         {

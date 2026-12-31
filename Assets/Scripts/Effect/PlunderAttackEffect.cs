@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Text;
 using UnityEngine;
 
 namespace ElementalBlacksmithStory.Effect
@@ -16,7 +17,7 @@ namespace ElementalBlacksmithStory.Effect
         [Tooltip("피해량 비례 골드 획득률 (1%)")]
         [SerializeField] private float goldPerDamage = 0.01f;
 
-        public string Description => $"공격 적중 시 {chance}% 확률로 피해량의 {goldPerDamage * 100}% 만큼 골드를 약탈합니다.";
+        public string Description => ZString.Format("공격 적중 시 {0}% 확률로 피해량의 {1}% 만큼 골드를 약탈합니다.", chance, goldPerDamage * 100f);
 
         public void OnEquip()
         {

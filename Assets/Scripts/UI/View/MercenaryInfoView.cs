@@ -24,6 +24,10 @@ namespace ElementalBlacksmithStory.UI
         private Image _panel;
         [BoxGroup("패널, 버튼"), LabelText("UI Rect"), SerializeField]
         private RectTransform _rect;
+        [BoxGroup("패널, 버튼"), LabelText("왼쪽 버튼"), SerializeField]
+        private Button _leftButton;
+        [BoxGroup("패널, 버튼"), LabelText("오른쪽 버튼"), SerializeField]
+        private Button _rightButton;
 
         [BoxGroup("장비 슬롯"), LabelText("무기 버튼"), SerializeField]
         private Button _weaponButton;
@@ -59,6 +63,8 @@ namespace ElementalBlacksmithStory.UI
         private TextMeshProUGUI _nameText;
         [BoxGroup("유닛 정보"), LabelText("레벨"), SerializeField]
         private TextMeshProUGUI _levelText;
+        [BoxGroup("유닛 정보"), LabelText("작은 레벨 (시트를 올렸을 때)"), SerializeField]
+        private TextMeshProUGUI _compactLevelText;
 
         [BoxGroup("유닛 정보"), LabelText("경험치 바"), SerializeField]
         private Image _expBar;
@@ -74,6 +80,7 @@ namespace ElementalBlacksmithStory.UI
         public void SetWeaponIcon(Sprite icon)
         {
             _weaponIcon.sprite = icon;
+            _weaponIcon.enabled = icon != null;
         }
         public void SetAccessory1Icon(Sprite icon)
         {
@@ -93,8 +100,7 @@ namespace ElementalBlacksmithStory.UI
         }
         public void SetTitle(string title)
         {
-
-
+            _titleText.text = title;
         }
         public void SetNameText(string name)
         {
@@ -103,10 +109,29 @@ namespace ElementalBlacksmithStory.UI
         public void SetLevelText(int level)
         {
             _levelText.SetTextFormat("<color={0}>Lv</color> <size=150%><color={1}>{2:N0}</color></color>", DARKEN_COLOR, BRIGHTEN_COLOR, level);
+            if (_compactLevelText != null) _compactLevelText.SetTextFormat("Lv <size=150%>{0:N0}</size>", level);
         }
         public void SetExpBar(float exp)
         {
             _expBar.fillAmount = exp;
+        }
+        public Observable<Unit> OnLeftButtonClick()
+        {
+            if (_leftButton == null)
+            {
+                Debug.LogError("[MercenaryInfoView]_leftButton이 없습니다.");
+                return Observable.Empty<Unit>();
+            }
+            return _leftButton.OnClickAsObservable();
+        }
+        public Observable<Unit> OnRightButtonClick()
+        {
+            if (_rightButton == null)
+            {
+                Debug.LogError("[MercenaryInfoView]_rightButton이 없습니다.");
+                return Observable.Empty<Unit>();
+            }
+            return _rightButton.OnClickAsObservable();
         }
         public Observable<Unit> OnWeaponButtonClick()
         {

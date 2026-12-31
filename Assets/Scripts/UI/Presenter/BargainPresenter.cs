@@ -10,6 +10,9 @@ using VContainer;
 
 namespace ElementalBlacksmithStory.UI
 {
+    /// <summary>
+    /// 손님과 흥정 중인 상태에서 뜨는 UI 프레젠터
+    /// </summary>
     public class BargainPresenter : IDisposable, ISession
     {
         private readonly BargainView _view;
@@ -58,14 +61,17 @@ namespace ElementalBlacksmithStory.UI
             _materialSpriteLoader = materialSpriteLoader;
             _runeSpriteLoader = runeSpriteLoader;
 
+            _view.OnConfirmButtonAsObservable().Subscribe(this, static (_, self) =>
+            {
+                if (!self._view._canBargain)
+                {
+                    self.CloseSession();
+                    return;
+                }
+            }).AddTo(_disposables);
             _view.OnOfferButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
-                    if (!self._view._canBargain)
-                    {
-                        self.CloseSession();
-                        return;
-                    }
                     if (self._customerData != null && self._offeredPrice < self._customerData.CurrentPrice)
                     {
                         self.ShowWarning();
@@ -138,7 +144,7 @@ namespace ElementalBlacksmithStory.UI
         {
             _offeredPrice = price;
             bool isLower = _customerData != null && price < _customerData.CurrentPrice;
-            _view.SetOfferPrice(price, isLower, _itemData.Count);
+            _view.SetOfferPrice(price, isLower, (uint)_itemData.Count);
             _view.SetPriceStep(GetPriceStep(price));
         }
         public async UniTask SetData(IShopItem item, CustomerData customer)
@@ -175,7 +181,8 @@ namespace ElementalBlacksmithStory.UI
             }
             if (requestVersion != _loadRequestVersion) return;
 
-            _view.SetItem(item.Name, sprite, item.Count);
+            uint? displayAmount = item is Weapon || item.Count <= 0 ? (uint?)null : (uint)item.Count;
+            _view.SetItem(item.Name, sprite, displayAmount);
             SetOfferedPrice(customer.CurrentPrice);
             _cachedOfferPrice = _offeredPrice;
 

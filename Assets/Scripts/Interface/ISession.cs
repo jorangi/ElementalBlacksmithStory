@@ -19,7 +19,9 @@ namespace ElementalBlacksmithStory.Core
         CustomerList,
         BargainRegister,
         MercenaryInfo,
-        Bargain
+        Bargain,
+        MercenaryPerkSelect,
+        MercenaryList
     }
     public interface ISession
     {

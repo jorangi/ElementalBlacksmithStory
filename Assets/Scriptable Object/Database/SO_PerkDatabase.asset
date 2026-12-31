@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab6ae81930abc064988b38dff6d79d30, type: 3}
+  m_Name: SO_PerkDatabase
+  m_EditorClassIdentifier: ElementalBlacksmithStory::ElementalBlacksmithStory.Data.SO_PerkDatabase
+  _itemList:
+  - {fileID: 11400000, guid: c2df5736e6c05b84b929592ac3dcc300, type: 2}
+  - {fileID: 11400000, guid: 66d3c3808e010a4478194385946e0ddd, type: 2}
+  - {fileID: 11400000, guid: 8199891f32b6d464babf80e3cd6db95c, type: 2}

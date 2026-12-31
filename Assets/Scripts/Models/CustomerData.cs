@@ -23,7 +23,7 @@ namespace ElementalBlacksmithStory.Data
         private readonly int _lifetime; // 거래 신청리스트에 얼마동안 잔류할지
         private readonly float _patienceNoise;
         private readonly float _interpolationNoise;
-        private readonly float _arrivedTime;
+        private DateTime _expireUtcTime;
         private string _name;
         private string _displayName;
         private readonly Sprite _sprite;
@@ -46,16 +46,19 @@ namespace ElementalBlacksmithStory.Data
         public float InterpolationNoise { get => _interpolationNoise; }
         public IShopItem Item { get => _item; }
         public int Lifetime { get => _lifetime; }
+        public DateTime ExpireUtcTime => _expireUtcTime;
+        public double RemainingLifetimeSeconds => Math.Max(0.0, (_expireUtcTime - DateTime.UtcNow).TotalSeconds);
+        public bool IsExpired => DateTime.UtcNow >= _expireUtcTime;
         /// <summary>
-        /// 퇴장까지 남은 시간(초). 체류 타이머와 같은 게임 시간을 기준으로 합니다.
+        /// 퇴장까지 남은 시간(초). 실제 UTC 시각 기준으로 백그라운드 경과 시간도 반영됩니다.
         /// </summary>
-        public int RemainingSeconds => Mathf.Max(0, Mathf.CeilToInt(_lifetime - (Time.time - _arrivedTime)));
+        public int RemainingSeconds => Mathf.Max(0, Mathf.CeilToInt((float)RemainingLifetimeSeconds));
         public int BargainCount { get => _bargainCount; }
-        public CustomerData(SO_CustomerGroup group, IShopItem item)
+        public CustomerData(SO_CustomerGroup group, IShopItem item, int? lifetimeOverride = null, double arrivedSecondsAgo = 0.0)
         {
             Group = group;
             _item = item;
-            ulong totalBaseValue = item.Value * (item.Count > 0 ? (ulong)item.Count : 1UL);
+            ulong totalBaseValue = item.Value * (ulong)Math.Max(1, item.Count);
             _estimatePrice = (ulong)(totalBaseValue * UnityEngine.Random.Range(group.minEstimateRatio, group.maxEstimateRatio));
             _firstOfferPrice = (ulong)(_estimatePrice * UnityEngine.Random.Range(group.minFirstOfferRatio, group.maxFirstOfferRatio));
             _currentPrice = _firstOfferPrice;
@@ -63,8 +66,9 @@ namespace ElementalBlacksmithStory.Data
             _patience = UnityEngine.Random.Range(group.minPatience, group.maxPatience);
             _patienceNoise = UnityEngine.Random.Range(0.85f, 1.15f);
             _interpolationNoise = UnityEngine.Random.Range(0.85f, 1.15f);
-            _lifetime = 10 * UnityEngine.Random.Range(group._minTimer, group._maxTimer); // 랜덤 타이머 * 10 = 최소 50초~50분
-            _arrivedTime = Time.time;
+            _lifetime = lifetimeOverride ?? (10 * UnityEngine.Random.Range(group._minTimer, group._maxTimer)); // 랜덤 타이머 * 10 = 최소 50초~50분
+            double remaining = Math.Max(0.0, _lifetime - arrivedSecondsAgo);
+            _expireUtcTime = DateTime.UtcNow.AddSeconds(remaining);
             _name = (group._customerNames != null && group._customerNames.Count > 0)
                 ? group._customerNames[UnityEngine.Random.Range(0, group._customerNames.Count)]
                 : group._customerGroupName;

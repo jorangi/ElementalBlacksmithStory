@@ -29,6 +29,7 @@ namespace ElementalBlacksmithStory.Core
             builder.Register<BargainSimulatingService>(Lifetime.Singleton);
             builder.Register<IPlayerProgressionService, PlayerProgressionService>(Lifetime.Singleton);
             builder.Register<RuneService>(Lifetime.Singleton);
+            builder.Register<PerkDraftService>(Lifetime.Singleton);
             builder.Register<IItemShopFactory, ItemShopFactory>(Lifetime.Singleton);
 
             builder.RegisterEntryPoint<EnhancementService>(Lifetime.Singleton).AsSelf();
@@ -42,6 +43,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<AudioClipLoader>();
             builder.RegisterComponentInHierarchy<WeaponTreeBuilder>();
             builder.RegisterComponentInHierarchy<CoinParticleListener>();
+            builder.RegisterComponentInHierarchy<AppLifecycleHandler>();
         }
     }
 }

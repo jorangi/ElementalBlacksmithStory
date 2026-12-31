@@ -25,6 +25,10 @@ namespace ElementalBlacksmithStory.Data
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
         private readonly IPublisher<CoinParticleEvent> _coinParticlePublisher;
         private readonly List<MercenaryData> _ownedMercenaries = new();
+        /// <summary>
+        /// 보유 용병 목록 (획득 순서)
+        /// </summary>
+        public IReadOnlyList<MercenaryData> OwnedMercenaries => _ownedMercenaries;
         private uint _lastStarterWeaponId;
 
         /// <summary>

@@ -41,9 +41,9 @@ namespace ElementalBlacksmithStory.UI
                 .Subscribe(this, static (_, self) =>
                 {
                     if (self._cachedItem == null) return;
-                    self._registerAmount = self._registerAmount + 1 > self._cachedItem.Count
+                    self._registerAmount = self._registerAmount + 1 > (uint)self._cachedItem.Count
                         ? 1u
-                        : Math.Clamp(self._registerAmount + 1, 0u, self._cachedItem.Count);
+                        : Math.Clamp(self._registerAmount + 1, 0u, (uint)self._cachedItem.Count);
                     self._view.SetRegisterAmount(self._registerAmount);
                     self._registerEventPublisher.Publish(new RegisterBargainItemEvent
                     {
@@ -57,7 +57,7 @@ namespace ElementalBlacksmithStory.UI
                 {
                     if (self._cachedItem == null) return;
                     self._registerAmount = self._registerAmount > 0
-                        ? Math.Clamp(self._registerAmount - 1, 0u, self._cachedItem.Count)
+                        ? Math.Clamp(self._registerAmount - 1, 0u, (uint)self._cachedItem.Count)
                         : 0u;
                     self._view.SetRegisterAmount(self._registerAmount);
                     self._registerEventPublisher.Publish(new RegisterBargainItemEvent
@@ -70,7 +70,7 @@ namespace ElementalBlacksmithStory.UI
                 .Subscribe(this, static (amount, self) =>
                 {
                     if (self._cachedItem == null) return;
-                    self._registerAmount = Math.Clamp(amount, 0u, self._cachedItem.Count);
+                    self._registerAmount = Math.Clamp(amount, 0u, (uint)self._cachedItem.Count);
                     self._view.SetRegisterAmount(self._registerAmount);
                     self._registerEventPublisher.Publish(new RegisterBargainItemEvent
                     {

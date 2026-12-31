@@ -1,4 +1,7 @@
+using System;
+using System.Threading;
 using Alchemy.Inspector;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -31,9 +34,15 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private float _topPadding;
         [BoxGroup("수치")]
         [SerializeField] private float _bottomPadding;
+        [BoxGroup("수치")]
+        [Min(0)]
+        [Tooltip("한 프레임에 만들 카드 수. 0일 경우 한 번에 모두 생성")]
+        [SerializeField] private int _slotsPerFrame;
 
         private IVirtualScrollAdapter _adapter;
         private Slot[] _slots;
+        private int _createdSlotCount;
+        private bool _isCreatingSlots;
         private int _lastFirstIndex = -1;
         private int _trailingExtraCount;
         private int _expandedDataIndex = -1;
@@ -68,14 +77,22 @@ namespace ElementalBlacksmithStory.UI
         public void EnsureCapacity()
         {
             ResolveReferences();
-            if (_adapter == null || _content == null || _itemPrefab == null || !PrepareLayout()) return;
+            if (_adapter == null || _content == null || _itemPrefab == null) return;
+
+            EnsureViewportLayout();
+            if (!PrepareLayout()) return;
 
             int columns = Mathf.Max(1, ColumnCount);
             float viewportHeight = _viewport != null ? _viewport.rect.height : 0f;
             int visibleRows = viewportHeight > 0f ? Mathf.CeilToInt(viewportHeight / Stride) : 1;
             int requiredCount = Mathf.Max(columns, (visibleRows + 2) * columns);
 
-            if (_slots != null && _slots.Length >= requiredCount) return;
+            if (_slots != null && _slots.Length >= requiredCount)
+            {
+                // 만드는 도중에 비활성화되어 멈췄다면 이어서 생성
+                CreateMissingSlots();
+                return;
+            }
 
             int oldCount = _slots != null ? _slots.Length : 0;
             var newSlots = new Slot[requiredCount];
@@ -85,13 +102,9 @@ namespace ElementalBlacksmithStory.UI
                 newSlots[i].DataIndex = -1;
             }
 
-            for (int i = oldCount; i < requiredCount; i++)
-            {
-                newSlots[i] = CreateSlot(i);
-            }
-
             _slots = newSlots;
             _lastFirstIndex = -1;
+            CreateMissingSlots();
 
             if (_adapter.ItemCount > 0)
             {
@@ -161,7 +174,7 @@ namespace ElementalBlacksmithStory.UI
             if (_adapter == null || _slots == null || _slots.Length == 0 || dataIndex < 0) return;
 
             int slotIndex = dataIndex % _slots.Length;
-            if (_slots[slotIndex].DataIndex == dataIndex && _slots[slotIndex].GameObject.activeSelf)
+            if (_slots[slotIndex].DataIndex == dataIndex && _slots[slotIndex].GameObject != null && _slots[slotIndex].GameObject.activeSelf)
             {
                 _adapter.OnSlotBind(slotIndex, dataIndex);
             }
@@ -267,6 +280,94 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
+        /// <summary>
+        /// 뷰포트 크기를 부모 LayoutGroup이나 ScrollRect가 정하는 경우, 막 활성화된 시점에는 아직 크기가 0이므로 부모부터 레이아웃을 즉시 계산
+        /// </summary>
+        private void EnsureViewportLayout()
+        {
+            if (_viewport == null || _scrollRect == null || !_scrollRect.isActiveAndEnabled) return;
+            if (_viewport.rect.height > 0f && _viewport.rect.width > 0f) return;
+
+            if (_scrollRect.transform.parent is RectTransform parentRect)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(parentRect);
+            }
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_scrollRect.transform);
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (_adapter == null || !isActiveAndEnabled) return;
+            if (_viewport != null && _viewport.rect.height > 0f && _viewport.rect.width > 0f)
+            {
+                EnsureCapacity();
+                if (_adapter.ItemCount > 0)
+                {
+                    UpdateVisibleSlots(true);
+                }
+            }
+        }
+
+        private void CreateMissingSlots()
+        {
+            if (_isCreatingSlots || _createdSlotCount >= _slots.Length) return;
+
+            if (_slotsPerFrame <= 0)
+            {
+                CreateSlots(_slots.Length);
+                return;
+            }
+
+            CreateSlotsOverFramesAsync(destroyCancellationToken).Forget();
+        }
+
+        /// <summary>
+        /// 카드 생성이 한 프레임에 몰리지 않도록 나눠서 생성. 첫 묶음은 호출한 프레임에 바로 생성
+        /// </summary>
+        private async UniTaskVoid CreateSlotsOverFramesAsync(CancellationToken ct = default)
+        {
+            _isCreatingSlots = true;
+            try
+            {
+                while (_adapter != null && _createdSlotCount < _slots.Length)
+                {
+                    CreateSlots(_slotsPerFrame);
+                    if (_createdSlotCount >= _slots.Length) return;
+                    await UniTask.Yield(PlayerLoopTiming.Update, ct);
+                }
+            }
+            catch (OperationCanceledException) { }
+            finally
+            {
+                _isCreatingSlots = false;
+            }
+        }
+
+        private void CreateSlots(int count)
+        {
+            int end = Mathf.Min(_slots.Length, _createdSlotCount + count);
+            while (_createdSlotCount < end)
+            {
+                int slotIndex = _createdSlotCount++;
+                _slots[slotIndex] = CreateSlot(slotIndex);
+                BindCreatedSlot(slotIndex);
+            }
+        }
+
+        /// <summary>
+        /// 이미 목록이 표시된 뒤에 만들어진 카드를 현재 스크롤 위치에 맞는 데이터로 표시
+        /// </summary>
+        private void BindCreatedSlot(int slotIndex)
+        {
+            if (_lastFirstIndex < 0) return;
+
+            int offset = slotIndex - _lastFirstIndex % _slots.Length;
+            if (offset < 0) offset += _slots.Length;
+
+            int dataIndex = _lastFirstIndex + offset;
+            if (dataIndex < _adapter.ItemCount) BindSlot(dataIndex);
+        }
+
         private Slot CreateSlot(int slotIndex)
         {
             GameObject instance = Instantiate(_itemPrefab, _content);
@@ -351,6 +452,8 @@ namespace ElementalBlacksmithStory.UI
         {
             int slotIndex = dataIndex % _slots.Length;
             ref Slot slot = ref _slots[slotIndex];
+            // 아직 만들어지지 않은 카드는 생성되는 순간에 표시됨
+            if (slot.GameObject == null) return;
 
             if (!slot.GameObject.activeSelf)
             {
@@ -408,7 +511,7 @@ namespace ElementalBlacksmithStory.UI
 
                 if (dataIndex >= count)
                 {
-                    if (_slots[slotIndex].GameObject.activeSelf)
+                    if (_slots[slotIndex].GameObject != null && _slots[slotIndex].GameObject.activeSelf)
                     {
                         _slots[slotIndex].GameObject.SetActive(false);
                     }

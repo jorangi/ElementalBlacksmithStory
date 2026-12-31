@@ -105,7 +105,7 @@ namespace ElementalBlacksmithStory.UI
         {
             InitializeShop(MarketType.GENERAL);
             InitializeShop(MarketType.WEAPON);
-            _bidStrategy.Initialize();
+            _bidStrategy.Initialize(_view.GetShopData(MarketType.TRADINGPOST));
         }
         private void InitializeShop(MarketType type)
         {

@@ -154,7 +154,7 @@ namespace ElementalBlacksmithStory.UI
                 _view.SetItem(
                     item.Name,
                     sprite,
-                    item.Count,
+                    (uint)item.Count,
                     isEquipment: true,
                     elementType: primaryElement,
                     runeImages: _runeSpriteBuffer,
@@ -162,7 +162,7 @@ namespace ElementalBlacksmithStory.UI
             }
             else
             {
-                _view.SetItem(item.Name, sprite, item.Count, isEquipment: false);
+                _view.SetItem(item.Name, sprite, (uint)item.Count, isEquipment: false);
             }
         }
 

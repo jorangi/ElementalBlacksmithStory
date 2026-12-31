@@ -27,8 +27,20 @@ MonoBehaviour:
     m_SerializedLabels:
     - Sounds
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 41482f2c2988c68449e4e6b6bd7ab564
+    m_Address: 40110
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - Sounds
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 477853b289923ef4c94a77abc641b110
     m_Address: 40108
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - Sounds
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 719df17514a5d8841bca61010e464146
+    m_Address: 40109
     m_ReadOnly: 0
     m_SerializedLabels:
     - Sounds

@@ -33,8 +33,10 @@ namespace ElementalBlacksmithStory.UI
         /// </summary>
         [SerializeField] private Color _badColor;
         [SerializeField] private Button _offerButton;
+        [SerializeField] private Button _confirmButton;
         [SerializeField] private TextMeshProUGUI _offerText;
         [SerializeField] private Button _cancelButton;
+        [SerializeField] private Image _npcImage;
         [SerializeField] private Image _itemImage;
         [SerializeField] private TMP_InputField _offerPrice;
         [SerializeField] private TextMeshProUGUI _itemName;
@@ -54,6 +56,8 @@ namespace ElementalBlacksmithStory.UI
             _onHideComplete = () =>
             {
                 _bargainUI.gameObject.SetActive(false);
+                _npcImage.gameObject.SetActive(false);
+                SetInteract(true);
                 SetBubbleActive(false);
             };
             EnsureHoldButtons();
@@ -100,6 +104,15 @@ namespace ElementalBlacksmithStory.UI
             }
             return _cancelButton.OnClickAsObservable();
         }
+        public Observable<Unit> OnConfirmButtonAsObservable()
+        {
+            if (_confirmButton == null)
+            {
+                Debug.LogError("[BargainView] _confirmButton is null");
+                return Observable.Empty<Unit>();
+            }
+            return _confirmButton.OnClickAsObservable();
+        }
         public Observable<Unit> OnIncreaseButtonAsObservable()
         {
             if (_increaseButton == null)
@@ -120,19 +133,20 @@ namespace ElementalBlacksmithStory.UI
             EnsureHoldButtons();
             return _decreaseHoldButton != null ? _decreaseHoldButton.OnTickAsObservable() : _decreaseButton.OnClickAsObservable();
         }
-        public void SetItem(string itemName, Sprite itemImage, uint amount = 1)
+        public void SetItem(string itemName, Sprite itemImage, uint? amount = null)
         {
             _itemName.SetText(itemName);
             _itemImage.sprite = itemImage;
-            if (amount > 1)
+            if (amount.HasValue)
             {
-                _itemAmount.SetTextFormat("x{0}", amount);
+                _itemAmount.gameObject.SetActive(true);
+                _itemAmount.SetTextFormat("x{0}", amount.Value);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_itemAmount.rectTransform);
             }
             else
             {
-                _itemAmount.SetText(string.Empty);
+                _itemAmount.gameObject.SetActive(false);
             }
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_itemAmount.rectTransform);
             SetInteract(true);
         }
         public void HideWeaponBadge() => _weaponBadge.Hide();
@@ -166,11 +180,16 @@ namespace ElementalBlacksmithStory.UI
             _pricePerAmount.SetTextFormat("개당: {0}", CurrencyFormatHelper.FormatGold(amount > 0 ? price / amount : price));
             _offerPrice.textComponent.color = isLower ? _badColor : Color.white;
         }
+        /// <summary>
+        /// 현재 흥정 가능 상태인지
+        /// </summary>
+        /// <param name="canBargain"></param>
         public void SetInteract(bool canBargain)
         {
             _canBargain = canBargain;
-            _offerText.SetText(canBargain ? "제시" : "닫기");
+            _confirmButton.gameObject.SetActive(!canBargain);
             _cancelButton.gameObject.SetActive(canBargain);
+            _offerButton.gameObject.SetActive(canBargain);
         }
         public Observable<ulong> OnChangedOfferPriceAsObservable()
         {
@@ -233,12 +252,17 @@ namespace ElementalBlacksmithStory.UI
             {
                 motionHandle.Cancel();
             }
+            SetInteract(true);
             _bargainUI.gameObject.SetActive(true);
+            _npcImage.gameObject.SetActive(true);
             SetBubbleActive(true);
-            motionHandle = LMotion.Create(Vector3.zero, Vector3.one, ANIM_DURATION)
-                            .WithEase(Ease.InOutBack)
-                            .BindToLocalScale(_bargainUI)
-                            .AddTo(gameObject);
+            motionHandle = LSequence.Create()
+                                            .Join(LMotion.Create(Vector3.zero, Vector3.one, ANIM_DURATION)
+                                                            .WithEase(Ease.InOutBack)
+                                                            .BindToLocalScale(_bargainUI))
+                                            .Join(LMotion.Create(Vector3.zero, Vector3.one, ANIM_DURATION)
+                                                            .WithEase(Ease.InOutBack)
+                                                            .BindToLocalScale(_npcImage.rectTransform)).Run().AddTo(gameObject);
         }
         public void Hide()
         {
@@ -246,11 +270,15 @@ namespace ElementalBlacksmithStory.UI
             {
                 motionHandle.Cancel();
             }
-            motionHandle = LMotion.Create(Vector3.one, Vector3.zero, ANIM_DURATION)
-                .WithEase(Ease.InOutBack)
-                .WithOnComplete(_onHideComplete)
-                .BindToLocalScale(_bargainUI)
-                .AddTo(gameObject);
+            motionHandle = LSequence.Create()
+                                            .Join(LMotion.Create(Vector3.one, Vector3.zero, ANIM_DURATION)
+                                                            .WithEase(Ease.InOutBack)
+                                                            .WithOnComplete(_onHideComplete)
+                                                            .BindToLocalScale(_bargainUI))
+                                            .Join(LMotion.Create(Vector3.one, Vector3.zero, ANIM_DURATION)
+                                                            .WithOnComplete(_onHideComplete)
+                                                            .WithEase(Ease.InOutBack)
+                                                            .BindToLocalScale(_npcImage.rectTransform)).Run().AddTo(gameObject);
         }
 
 

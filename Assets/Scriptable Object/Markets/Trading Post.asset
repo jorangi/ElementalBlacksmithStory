@@ -9,7 +9,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 186890aa5fd0ad946a12991833f13e2b, type: 3}
+  m_Script: {fileID: 11500000, guid: 1df91322d6958f445a738e6f9a90d5ec, type: 3}
   m_Name: Trading Post
   m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_ShopData
   _shopType: 2
@@ -23,3 +23,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: f95499121911fa840bd0d46cb2af8695, type: 2}
   - {fileID: 11400000, guid: d7c401971510c85449a3fab6e61397dd, type: 2}
   - {fileID: 11400000, guid: cb7011216f1be794ab725e283e1eaff6, type: 2}
+  _refreshIntervalMinutes: 15
+  _timerScale: 0.1

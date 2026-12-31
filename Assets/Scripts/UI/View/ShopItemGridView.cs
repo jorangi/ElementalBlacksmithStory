@@ -11,6 +11,7 @@ namespace ElementalBlacksmithStory.UI
     {
         [SerializeField] private Transform _gridContainer;
         [SerializeField] private GameObject _registerBargainItemPrefab;
+        [SerializeField] private GameObject _recieveBargainItemPrefab;
         [SerializeField] private VirtualizedScrollView _shopScrollView;
         [SerializeField] private VirtualizedScrollView _bargainScrollView;
         [SerializeField] private SO_ElementIconDatabase _elementIconDatabase;
@@ -123,8 +124,10 @@ namespace ElementalBlacksmithStory.UI
                 _registerItemCardInstance.SetActive(false);
             }
 
-            _shopScrollView?.Clear();
-            _bargainScrollView?.Clear();
+            if (_shopScrollView != null)
+                _shopScrollView.Clear();
+            if (_bargainScrollView != null)
+                _bargainScrollView.Clear();
         }
 
         public Sprite ResolveElementIcon(ElementType elementType)
@@ -160,6 +163,16 @@ namespace ElementalBlacksmithStory.UI
         public void SetRefreshButtonInteractable(bool interactable)
         {
             if (_refreshButton != null) _refreshButton.interactable = interactable;
+        }
+
+        public void ShowRefreshTimer()
+        {
+            if (_refreshTimer != null) _refreshTimer.gameObject.SetActive(true);
+        }
+
+        public void HideRefreshTimer()
+        {
+            if (_refreshTimer != null) _refreshTimer.gameObject.SetActive(false);
         }
 
         public void SetRefreshTimer(int min, int sec, string prefix = "재입고")

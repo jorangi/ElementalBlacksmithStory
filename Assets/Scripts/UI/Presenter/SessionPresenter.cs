@@ -26,8 +26,10 @@ namespace ElementalBlacksmithStory.UI
             "경매",
             "거래 신청 목록",
             "거래 등록",
-            "", // 용병 정보: 화면 제목 미정
-            "흥정"
+            "용병 정보",
+            "흥정",
+            "특성 고르기",
+            "용병"
         };
 
         private readonly SessionView _view;

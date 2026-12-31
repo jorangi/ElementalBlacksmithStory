@@ -15,6 +15,8 @@ namespace ElementalBlacksmithStory.Core
 {
     public class TradingPostService : IDisposable
     {
+        public static readonly TimeSpan DefaultAuctionInterval = TimeSpan.FromMinutes(30);
+
         private readonly CompositeDisposable _disposables = new();
         private readonly PlayerData _playerData;
         private readonly Dictionary<uint, IShopItem> _auctionItems = new();
@@ -31,6 +33,30 @@ namespace ElementalBlacksmithStory.Core
         private readonly ForgeManager _forgeManager;
         public Observable<IShopItem> OnBargainItemSettledAsObservable => _bargainSimulateService.OnItemSettledAsObservable;
         public Observable<IShopItem> OnBargainItemWithdrawAsObservable => _bargainSimulateService.OnItemWithdrawAsObservable;
+        public readonly List<IShopItem> _settledItemContainer = new();
+        private readonly ReactiveProperty<int> _settledItemCount = new(0);
+        public ReadOnlyReactiveProperty<int> SettledItemCount => _settledItemCount;
+
+        private TimeSpan _auctionInterval = DefaultAuctionInterval;
+        private float _timerScale = 1f;
+        private DateTime _nextAuctionEndTime;
+        private CancellationTokenSource _auctionTimerCts;
+        private readonly Subject<Unit> _onAuctionExpiredSubject = new();
+        private readonly Subject<Unit> _onAuctionRefreshedSubject = new();
+
+        public DateTime NextAuctionEndTime => _nextAuctionEndTime;
+        public Observable<Unit> OnAuctionExpiredAsObservable => _onAuctionExpiredSubject;
+        public Observable<Unit> OnAuctionRefreshedAsObservable => _onAuctionRefreshedSubject;
+
+        public TimeSpan RemainingAuctionTime
+        {
+            get
+            {
+                if (_nextAuctionEndTime == default) return TimeSpan.Zero;
+                TimeSpan diff = _nextAuctionEndTime - DateTime.UtcNow;
+                return diff > TimeSpan.Zero ? diff : TimeSpan.Zero;
+            }
+        }
 
         [Inject]
         public TradingPostService(
@@ -40,7 +66,8 @@ namespace ElementalBlacksmithStory.Core
             IPublisher<AcquireItemEvent> acquireItemPublisher,
             SO_MaterialDatabase materialDatabase,
             SO_RuneDatabase runeDatabase,
-            ForgeManager forgeManager = null
+            ForgeManager forgeManager = null,
+            ISubscriber<AppResumedEvent> appResumedSubscriber = null
         )
         {
             _playerData = playerData;
@@ -70,6 +97,114 @@ namespace ElementalBlacksmithStory.Core
                 {
                     self.RemoveBargainItem(item);
                 }).AddTo(_disposables);
+
+            _settledItemCount.AddTo(_disposables);
+            _onAuctionExpiredSubject.AddTo(_disposables);
+            _onAuctionRefreshedSubject.AddTo(_disposables);
+
+            if (appResumedSubscriber != null)
+            {
+                appResumedSubscriber.Subscribe(OnAppResumed).AddTo(_disposables);
+            }
+        }
+
+        private void OnAppResumed(AppResumedEvent e)
+        {
+            double elapsed = e.ElapsedSeconds;
+            if (elapsed <= 0) return;
+
+            if (_nextAuctionEndTime != default)
+            {
+                DateTime now = DateTime.UtcNow;
+                DateTime pausedAt = now - TimeSpan.FromSeconds(elapsed);
+
+                if (now >= _nextAuctionEndTime)
+                {
+                    double timeUntilExpiry = (_nextAuctionEndTime - pausedAt).TotalSeconds;
+                    if (timeUntilExpiry > 0)
+                    {
+                        _auctionSimulateService.FastForward((float)timeUntilExpiry, resumeSimulation: false);
+                    }
+                    ExpireCurrentAuction();
+                    RestartAuctionTimerLoop();
+                }
+                else
+                {
+                    _auctionSimulateService.FastForward((float)elapsed, resumeSimulation: true);
+                    RestartAuctionTimerLoop();
+                }
+            }
+
+            _bargainSimulateService?.FastForward(elapsed);
+        }
+
+        /// <summary>
+        /// 앱 완전 종료 후 재접속 시 오프라인 경과 시간을 교역소 시스템에 적용합니다.
+        /// </summary>
+        public void ApplyOfflineProgress(double elapsedSeconds)
+        {
+            // TODO: 세이브 시스템 도입 후 저장된 경매/흥정 상태를 복원하고 경과 시간 소급 적용
+        }
+
+        /// <summary>
+        /// 경매 마감 타이머를 시작합니다. 상점 UI가 닫혀 있어도 백그라운드에서 자동 마감 정산됩니다.
+        /// </summary>
+        public void StartAuctionTimer(TimeSpan? interval = null, float timerScale = 1f)
+        {
+            _timerScale = timerScale > 0f ? timerScale : 1f;
+            _auctionSimulateService.SetTimerScale(_timerScale);
+            _bargainSimulateService.SetTimerScale(_timerScale);
+
+            TimeSpan baseInterval = (interval.HasValue && interval.Value > TimeSpan.Zero)
+                ? interval.Value
+                : DefaultAuctionInterval;
+            double scaledSeconds = Math.Max(1.0, baseInterval.TotalSeconds * _timerScale);
+            _auctionInterval = TimeSpan.FromSeconds(scaledSeconds);
+
+            _nextAuctionEndTime = DateTime.UtcNow + _auctionInterval;
+            RestartAuctionTimerLoop();
+        }
+
+        /// <summary>
+        /// 새 경매 회차 출품 등록이 끝났음을 UI에 알립니다.
+        /// </summary>
+        public void NotifyAuctionRefreshed()
+        {
+            _onAuctionRefreshedSubject.OnNext(Unit.Default);
+        }
+
+        /// <summary>
+        /// 현재 경매 회차를 정산하고 다음 회차로 넘깁니다.
+        /// </summary>
+        public void ExpireCurrentAuction()
+        {
+            ClearAuction();
+            _nextAuctionEndTime = DateTime.UtcNow + _auctionInterval;
+            _onAuctionExpiredSubject.OnNext(Unit.Default);
+        }
+
+        private void RestartAuctionTimerLoop()
+        {
+            _auctionTimerCts?.Cancel();
+            _auctionTimerCts?.Dispose();
+            _auctionTimerCts = new CancellationTokenSource();
+            RunAuctionTimerLoopAsync(_auctionTimerCts.Token).Forget();
+        }
+
+        private async UniTaskVoid RunAuctionTimerLoopAsync(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                TimeSpan remaining = RemainingAuctionTime;
+                if (remaining > TimeSpan.Zero)
+                {
+                    bool isCancelled = await UniTask.Delay(remaining, DelayType.Realtime, cancellationToken: ct)
+                        .SuppressCancellationThrow();
+                    if (isCancelled || ct.IsCancellationRequested) return;
+                }
+
+                ExpireCurrentAuction();
+            }
         }
         /// <summary>
         /// 경매 아이템을 등록하는 함수
@@ -117,6 +252,13 @@ namespace ElementalBlacksmithStory.Core
             _playerBids.Clear();
         }
         /// <summary>
+        /// 특정 경매 아이템에 플레이어가 이미 예치한 누적 입찰액을 반환
+        /// </summary>
+        public ulong GetPlayerCommittedBid(uint targetId)
+        {
+            return _playerBids.TryGetValue(targetId, out ulong committed) ? committed : 0UL;
+        }
+        /// <summary>
         /// 아이템에 입찰하는 함수
         /// </summary>
         /// <param name="targetId"></param>
@@ -134,6 +276,7 @@ namespace ElementalBlacksmithStory.Core
             if (bidContext.Bidder == "player")
             {
                 _playerBids.TryGetValue(targetId, out ulong alreadyCommitted);
+                if (bidContext.Price <= alreadyCommitted) return false;
                 ulong diff = bidContext.Price - alreadyCommitted;
                 if (!_playerData.TrySpend(diff))
                 {
@@ -156,25 +299,7 @@ namespace ElementalBlacksmithStory.Core
             {
                 if (_auctionItems.TryGetValue(targetId, out var item) && item != null)
                 {
-                    if (item is Weapon _weapon)
-                    {
-                        _acquireItemPublisher.Publish(new AcquireItemEvent(
-                            weapon: _weapon,
-                            sender: "TradingPost",
-                            target: "player",
-                            reason: "AuctionSettle"
-                        ));
-                    }
-                    else
-                    {
-                        _acquireItemPublisher.Publish(new AcquireItemEvent(
-                            itemId: item.ItemId,
-                            amount: item.Count,
-                            sender: "TradingPost",
-                            target: "player",
-                            reason: "AuctionSettle"
-                        ));
-                    }
+                    AddSettledItem(item);
                 }
                 Debug.LogWarning($"[TradingPostService] {targetId} 아이템 낙찰에 성공했습니다. 낙찰액: {playerSpent}");
             }
@@ -195,7 +320,6 @@ namespace ElementalBlacksmithStory.Core
                 Debug.LogWarning("[TradingPostService] 등록할 아이템이 없습니다.");
                 return;
             }
-            bool isEquippedWeaponRegistered = false;
             foreach (var item in items)
             {
                 if (item == null)
@@ -210,29 +334,18 @@ namespace ElementalBlacksmithStory.Core
                     case ShopItemCategory.Sword:
                     case ShopItemCategory.Bow:
                         category = ItemCategory.Weapon;
-                        if (item is Weapon w)
-                        {
-                            if (_forgeManager != null && _forgeManager.CurrentWeapon != null &&
-                                (_forgeManager.CurrentWeapon == w || _forgeManager.CurrentWeapon.Id == w.Id))
-                            {
-                                isEquippedWeaponRegistered = true;
-                            }
-                            _playerData.EquipmentInventory.Remove(w);
-                        }
-                        else
-                        {
-                            _playerData.EquipmentInventory.RemoveById(item.Id);
-                        }
+                        if (item is Weapon w) _playerData.EquipmentInventory.Remove(w);
+                        else _playerData.EquipmentInventory.RemoveById(item.Id);
                         break;
                     case ShopItemCategory.Material:
                         category = ItemCategory.Material;
                         if (item is MaterialShopItem mItem)
                         {
-                            _playerData.MaterialInventory.Get(mItem.Data, item.Count);
+                            _playerData.MaterialInventory.Get(mItem.Data, (uint)item.Count);
                         }
                         else
                         {
-                            _playerData.MaterialInventory.Get(_materialDatabase.Get(item.ItemId), item.Count);
+                            _playerData.MaterialInventory.Get(_materialDatabase.Get(item.ItemId), (uint)item.Count);
                         }
                         if (item.Id == item.ItemId && item is MaterialShopItem matItem)
                         {
@@ -243,11 +356,11 @@ namespace ElementalBlacksmithStory.Core
                         category = ItemCategory.Rune;
                         if (item is Rune rItem)
                         {
-                            _playerData.RuneInventory.Get(rItem.Data, item.Count);
+                            _playerData.RuneInventory.Get(rItem.Data, (uint)item.Count);
                         }
                         else
                         {
-                            _playerData.RuneInventory.Get(_runeDatabase.Get(item.ItemId), item.Count);
+                            _playerData.RuneInventory.Get(_runeDatabase.Get(item.ItemId), (uint)item.Count);
                         }
                         if (item.Id == item.ItemId && item is Rune runeItem)
                         {
@@ -313,9 +426,46 @@ namespace ElementalBlacksmithStory.Core
                 }
             }
         }
+        public void AddSettledItem(IShopItem item)
+        {
+            _settledItemContainer.Add(item);
+            _settledItemCount.OnNext(_settledItemContainer.Count);
+        }
+        public void RecieveAllItem()
+        {
+            for (int i = 0; i < _settledItemCount.Value; i++)
+            {
+                IShopItem item = _settledItemContainer[i];
+                if (item is Weapon _weapon)
+                {
+                    _acquireItemPublisher.Publish(new AcquireItemEvent(
+                            weapon: _weapon,
+                            sender: "TradingPost",
+                            target: "player",
+                            reason: "AuctionSettle"
+                        ));
+                }
+                else
+                {
+                    _acquireItemPublisher.Publish(new AcquireItemEvent(
+                        itemId: item.ItemId,
+                        amount: (uint)item.Count,
+                        sender: "TradingPost",
+                        target: "player",
+                        reason: "AuctionSettle"
+                    ));
+                }
+            }
+            _settledItemContainer.Clear();
+            _settledItemCount.OnNext(_settledItemContainer.Count);
+        }
 
         public void Dispose()
         {
+            _auctionTimerCts?.Cancel();
+            _auctionTimerCts?.Dispose();
+            _auctionTimerCts = null;
+
             _highestBids.Clear();
             _bargainSimulateService?.Clear();
             _disposables.Dispose();

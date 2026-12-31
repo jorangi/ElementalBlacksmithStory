@@ -31,9 +31,9 @@ namespace ElementalBlacksmithStory.Data
         public uint ItemId { get; }
 
         /// <summary>
-        /// 아이템 수량
+        /// 아이템 수량. 상점 재고일 때 0은 품절, -1은 무한 재고
         /// </summary>
-        public uint Count { get; }
+        public int Count { get; }
 
         /// <summary>
         /// 아이템 카테고리
