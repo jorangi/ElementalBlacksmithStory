@@ -38,9 +38,9 @@ namespace ElementalBlacksmithStory.UI.Strategy
         public bool IsBargainCard => false;
 
         /// <summary>
-        /// 아이템의 묶음(번들) 판매 단위 수량을 반환합니다.
-        /// 단순 재고/소지량(Amount)이 아닌 고정 묶음 거래(Bundle)일 때만 2 이상을 반환합니다.
+        /// 카드에 표시할 수량을 반환합니다. 일반 상점은 재고(0: 품절, -1: 무한), 경매와 흥정은 묶음 수량입니다.
+        /// 플레이어 소지량은 포함하지 않으며, 표시할 수량이 없으면 1을 반환합니다.
         /// </summary>
-        public uint GetBundleCount(IShopItem item) => 1;
+        public int GetBundleCount(IShopItem item) => 1;
     }
 }

@@ -155,7 +155,11 @@ namespace ElementalBlacksmithStory.Core
 
         uint IShopItem.ItemId => Data != null ? WeaponId : 0;
 
-        uint IShopItem.Count => 1;
+        /// <summary>
+        /// 상점 진열용 재고 (0: 품절, -1: 무한 재고). 플레이어가 가진 무기는 항상 1
+        /// </summary>
+        private int _count = 1;
+        int IShopItem.Count => _count;
         public ShopItemCategory Category => (WeaponId >= 11000 && WeaponId <= 11999) ? ShopItemCategory.Bow : ShopItemCategory.Sword;
         private static readonly int StatTypeCount = Enum.GetValues(typeof(StatType)).Length;
         private readonly Stat[] _stats = new Stat[StatTypeCount];
@@ -276,9 +280,11 @@ namespace ElementalBlacksmithStory.Core
         }
         public void OnPurchased(IInventoryContext context, uint amount)
         {
+            if (_count > 0) _count -= (int)amount;
+
+            // 본 객체는 상점 진열용이므로 플레이어에게는 새 인스턴스를 지급
             var publisher = context.AcquireItemPublisher;
-            publisher.Publish(new AcquireItemEvent(this, sender: "Shop", reason: "Shop_Purchase"));
-            for (int i = 1; i < amount; i++)
+            for (int i = 0; i < amount; i++)
             {
                 publisher.Publish(new AcquireItemEvent(new Weapon(_weaponData), sender: "Shop", reason: "Shop_Purchase"));
             }
@@ -380,8 +386,9 @@ namespace ElementalBlacksmithStory.Core
         /// 소켓 인덱스로 룬 조회 (인덱서)
         /// </summary>
         public Rune this[int socketIndex] => GetRune(socketIndex);
-        public Weapon(SO_WeaponData weaponData, bool isOwned = true)
+        public Weapon(SO_WeaponData weaponData, bool isOwned = true, int count = 1)
         {
+            _count = count;
             _id = lastId++;
             _weaponData = weaponData;
             _baseWeaponData = weaponData;

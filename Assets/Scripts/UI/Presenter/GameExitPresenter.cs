@@ -49,6 +49,10 @@ namespace ElementalBlacksmithStory.UI
             {
                 _weaponTreePresenter.Hide();
             }
+            if (_weaponTreePresenter.IsActivated)
+            {
+                _weaponTreePresenter.Hide();
+            }
             else
             {
                 _view.gameExitPanel.SetActive(!_view.gameExitPanel.activeInHierarchy);

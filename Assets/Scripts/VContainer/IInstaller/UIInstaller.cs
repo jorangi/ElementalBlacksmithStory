@@ -32,11 +32,14 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<ShopTabView>();
             builder.RegisterComponentInHierarchy<ShopCategoriesView>();
             builder.RegisterComponentInHierarchy<MarketView>();
+            builder.RegisterComponentInHierarchy<TavernView>();
+            builder.RegisterComponentInHierarchy<MercenaryListView>();
             builder.RegisterComponentInHierarchy<UIBackPanelView>();
             builder.RegisterComponentInHierarchy<RuneInventoryView>();
             builder.RegisterComponentInHierarchy<RuneEquipView>();
             builder.RegisterComponentInHierarchy<RuneSynthesisView>();
             builder.RegisterComponentInHierarchy<BidView>();
+            builder.RegisterComponentInHierarchy<RecieveSettledAuctionItemView>();
             builder.RegisterComponentInHierarchy<BargainView>();
             builder.RegisterComponentInHierarchy<BargainWarningView>();
             RuneSellWarningView runeSellWarningView = Object.FindFirstObjectByType<RuneSellWarningView>(FindObjectsInactive.Include);
@@ -47,11 +50,14 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterComponentInHierarchy<CustomerListView>().AsSelf();
             builder.RegisterComponentInHierarchy<BargainItemGridView>();
             builder.RegisterComponentInHierarchy<BargainRegisterItemDetailView>();
-            builder.RegisterComponentInHierarchy<MercenaryInfoView>();
+            // 씬에 예전 용병 정보 화면이 남아 있어, 상세 시트와 같은 캔버스에 있는 화면을 사용
+            builder.RegisterComponentInHierarchy<MercenaryInfoView>()
+                .UnderTransform(static resolver => resolver.Resolve<MercenaryDetailSheetView>().transform.root);
             builder.RegisterComponentInHierarchy<MercenaryDetailSheetView>();
             builder.RegisterComponentInHierarchy<MercenaryStatTabView>();
             builder.RegisterComponentInHierarchy<MercenarySkillTabView>();
             builder.RegisterComponentInHierarchy<MercenaryPerkTabView>();
+            builder.RegisterComponentInHierarchy<MercenaryPerkSelectView>();
             builder.RegisterComponentInHierarchy<WeaponCodexDetailView>();
             builder.RegisterComponentInHierarchy<WeaponCodexGridView>();
             builder.RegisterComponentInHierarchy<WeaponCodexTreeView>();
@@ -81,6 +87,8 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<ShopTabPresenter>().AsSelf();
             builder.RegisterEntryPoint<ShopCategoriesPresenter>().AsSelf();
             builder.RegisterEntryPoint<MarketPresenter>().AsSelf();
+            builder.RegisterEntryPoint<TavernPresenter>();
+            builder.RegisterEntryPoint<MercenaryListPresenter>().AsSelf();
             builder.RegisterEntryPoint<UIBackPanelPresenter>().AsSelf();
             builder.RegisterEntryPoint<RuneInventoryPresenter>().AsSelf();
             builder.RegisterEntryPoint<RuneEquipPresenter>().AsSelf();
@@ -90,11 +98,13 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterEntryPoint<MercenaryStatTabPresenter>().AsSelf();
             builder.RegisterEntryPoint<MercenarySkillTabPresenter>().AsSelf();
             builder.RegisterEntryPoint<MercenaryPerkTabPresenter>().AsSelf();
+            builder.RegisterEntryPoint<MercenaryPerkSelectPresenter>().AsSelf();
             builder.RegisterEntryPoint<QuickSellPanelPresenter>().AsSelf();
             builder.RegisterEntryPoint<EvolutionPanelPresenter>().AsSelf();
             builder.RegisterEntryPoint<EvolutionSlideBoxPresenter>().AsSelf();
             builder.RegisterEntryPoint<CustomerListPresenter>().AsSelf();
             builder.Register<BidPresenter>(Lifetime.Singleton).AsSelf();
+            builder.Register<RecieveSettledAuctionItemPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<BargainWarningPresenter>(Lifetime.Singleton).AsSelf();
             builder.Register<RuneSellWarningPresenter>(Lifetime.Singleton).AsSelf();

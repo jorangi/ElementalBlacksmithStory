@@ -23,9 +23,13 @@ namespace ElementalBlacksmithStory.UI
         private float _shownY;
         [BoxGroup("패널, 버튼"), LabelText("기준 좌표"), SerializeField]
         private float _standardY;
+        [BoxGroup("패널, 버튼"), LabelText("시트를 따라가는 요소"), SerializeField]
+        private SheetFollowMotion _followMotion;
 
         [BoxGroup("탭, 인디케이터"), LabelText("탭 버튼 목록"), SerializeField]
         private Button[] _tabButtons;
+        [BoxGroup("탭, 인디케이터"), LabelText("탭 내용 목록 (버튼과 같은 순서)"), SerializeField]
+        private GameObject[] _tabContents;
         [BoxGroup("탭, 인디케이터"), LabelText("인디케이터"), SerializeField]
         private RectTransform _indicator;
         [BoxGroup("탭, 인디케이터"), LabelText("활성화 색상"), SerializeField]
@@ -55,6 +59,11 @@ namespace ElementalBlacksmithStory.UI
             {
                 _fullScrollHeight = _scrollRectTransform.sizeDelta.y;
                 UpdateScrollHeight(_rect.anchoredPosition.y);
+            }
+
+            if (_followMotion != null)
+            {
+                _followMotion.Initialize(_rect, _hiddenY, _shownY);
             }
 
             if (_tabButtons != null)
@@ -94,7 +103,7 @@ namespace ElementalBlacksmithStory.UI
         }
 
         /// <summary>
-        /// 탭 선택 비주얼 갱신 (선택된 탭 버튼 interactable/텍스트 스타일/indicator 반영)
+        /// 탭 선택 비주얼 갱신 (선택된 탭의 내용/버튼 interactable/텍스트 스타일/indicator 반영)
         /// </summary>
         public void SetTabVisual(int tabIndex)
         {
@@ -117,7 +126,21 @@ namespace ElementalBlacksmithStory.UI
                 }
             }
 
+            SetTabContent(tabIndex);
             MoveIndicator(tabIndex);
+        }
+
+        private void SetTabContent(int tabIndex)
+        {
+            if (_tabContents == null) return;
+
+            for (int i = 0; i < _tabContents.Length; i++)
+            {
+                if (_tabContents[i] != null)
+                {
+                    _tabContents[i].SetActive(i == tabIndex);
+                }
+            }
         }
 
         private void EnsureCachedRects()
@@ -217,6 +240,7 @@ namespace ElementalBlacksmithStory.UI
             pos.y = y;
             _rect.anchoredPosition = pos;
             UpdateScrollHeight(y);
+            if (_followMotion != null) _followMotion.Apply();
         }
         private void UpdateScrollHeight(float sheetY)
         {

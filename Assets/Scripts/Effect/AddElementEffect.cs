@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Text;
 using ElementalBlacksmithStory.Data;
 using UnityEngine;
 
@@ -13,7 +14,7 @@ namespace ElementalBlacksmithStory.Effect
         [SerializeField] private ElementType elementType;
 
         public ElementType ElementType => elementType;
-        public string Description => $"무기에 {elementType} 속성을 추가합니다.";
+        public string Description => ZString.Format("무기에 {0} 속성을 추가합니다.", elementType);
 
         public void OnEquip() { }
         public void OnUnequip() { }

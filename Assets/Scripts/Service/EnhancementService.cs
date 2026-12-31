@@ -48,8 +48,8 @@ namespace ElementalBlacksmithStory.Core
         private readonly IPublisher<PlaySoundEvent> _soundPublisher;
         private readonly IPublisher<QuickSellCompleteEvent> _quickSellPublisher;
         private readonly IDisposable subscription;
-        private SO_WeaponDatabase _weaponDatabase;
-        private SO_MaterialDatabase _materialDatabase;
+        private readonly SO_WeaponDatabase _weaponDatabase;
+        private readonly SO_MaterialDatabase _materialDatabase;
         private readonly MaterialInventory _materialInventory;
         private readonly EquipmentInventory _equipmentInventory;
         private readonly RecipeKeyHelper _recipeKeyHelper;
@@ -63,7 +63,7 @@ namespace ElementalBlacksmithStory.Core
         List<uint> cachedPinnedWeaponEnhancePath = null;
         [Obsolete("목표 핀 기능이 폐기되어 더 이상 사용하지 않습니다.")]
         uint pinnedRecipeId;
-        private CompositeDisposable _disposables = new();
+        private readonly CompositeDisposable _disposables = new();
         private Weapon _currentWeapon;
         [Obsolete("신규 시스템에서는 Weapon.GetSelectedEvolutionRecipe()를 사용합니다.")]
         private SO_CraftRecipe _currentRecipe;
@@ -237,6 +237,8 @@ namespace ElementalBlacksmithStory.Core
                 return;
             }
 
+            RecordProfitIfSellable(weapon, GetQuickSellPrice(weapon));
+
             // 기존 핀 자동 재료 선택 메커니즘을 재사용해 현재 무기의 강화 재료를 자동 투입 표시
             var enhanceMats = weapon.Data.enhanceMaterials;
             if (enhanceMats != null)
@@ -254,6 +256,15 @@ namespace ElementalBlacksmithStory.Core
             float chance = weapon.CanEnhance ? GetCurrentEnhanceChance(weapon) : 0f;
             ulong cost = weapon.CanEnhance ? GetCurrentEnhanceCost(weapon) : 0UL;
             enhanceInfo.OnNext(new EnhanceInfoPayload { Chance = chance, Cost = cost });
+        }
+
+        /// <summary>
+        /// 지금 판매했을 때의 손익을 최고 손익 기록에 반영합니다. 판매할 수 없는 미소유 임시 무기는 제외합니다.
+        /// </summary>
+        private static void RecordProfitIfSellable(Weapon weapon, ulong sellPrice)
+        {
+            if (!weapon.IsOwned) return;
+            weapon.RecordProfitSnapshot(sellPrice);
         }
 
         /// <summary>
@@ -987,6 +998,8 @@ namespace ElementalBlacksmithStory.Core
             ulong price = ApplyEnhanceSellBonus(baseSellPrice, _currentWeapon.EnhanceLevel);
             // [임시] 테스트용: 판매가 0원이어도 빠른 판매가 동작하도록 차단 조건을 주석 처리
             // if (price == 0) return;
+            // 마지막 갱신 이후 시세가 바뀌었을 수 있으므로 실제 판매가로 한 번 더 기록
+            RecordProfitIfSellable(_currentWeapon, price);
             uint[] runeIds = new uint[_currentWeapon.ActiveRuneSlotCount];
             for (int i = 0; i < runeIds.Length; i++)
             {

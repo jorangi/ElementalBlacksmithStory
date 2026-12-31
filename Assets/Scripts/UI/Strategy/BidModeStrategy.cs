@@ -5,6 +5,7 @@ using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Core;
 using ElementalBlacksmithStory.Data;
 using ElementalBlacksmithStory.UI;
+using R3;
 using UnityEngine;
 using VContainer;
 
@@ -13,7 +14,7 @@ namespace ElementalBlacksmithStory.UI.Strategy
     /// <summary>
     /// 교역소(TradingPost) 경매 입찰 모드의 출품 추첨, 묶음 산출, 시작가 책정 및 상호작용 전략
     /// </summary>
-    public class BidModeStrategy : IShopModeStrategy, IRefreshableShopMode
+    public class BidModeStrategy : IShopModeStrategy, ITimedShopMode, IDisposable
     {
         public const float MIN_STARTING_BID_RATIO = 0.02f; // 표준가의 최소 2%
         public const float MAX_STARTING_BID_RATIO = 0.40f; // 표준가의 최대 40%
@@ -30,42 +31,20 @@ namespace ElementalBlacksmithStory.UI.Strategy
         public const float BUNDLE_LUCK_MIN_MULTIPLIER = 0.35f; // 최소 운 계수 (1개까지 하락 가능)
         public const float BUNDLE_LUCK_MAX_MULTIPLIER = 2.20f; // 최대 대박 계수 (최상급 재료도 운 좋으면 10개 등장)
 
-        private static readonly TimeSpan DefaultAuctionInterval = TimeSpan.FromMinutes(30);
-        private DateTime _nextAuctionEndTime;
-
         public string TimerPrefix => "입찰 마감";
-        public TimeSpan RemainingTime
-        {
-            get
-            {
-                if (_nextAuctionEndTime == default)
-                {
-                    Initialize();
-                }
-                TimeSpan diff = _nextAuctionEndTime - DateTime.UtcNow;
-                return diff > TimeSpan.Zero ? diff : TimeSpan.Zero;
-            }
-        }
+        public TimeSpan RemainingTime => _tradingPostService != null
+            ? _tradingPostService.RemainingAuctionTime
+            : TimeSpan.Zero;
 
-        public void Initialize()
+        public void Initialize(SO_ShopData tradingPostData = null)
         {
-            if (_nextAuctionEndTime == default)
+            if (_tradingPostService != null && _tradingPostService.NextAuctionEndTime == default)
             {
-                _nextAuctionEndTime = DateTime.UtcNow + DefaultAuctionInterval;
+                TimeSpan? interval = tradingPostData != null ? tradingPostData.RefreshInterval : (TimeSpan?)null;
+                float timerScale = tradingPostData is SO_TradingPostData tpData ? tpData.TimerScale : 1f;
+                _tradingPostService.StartAuctionTimer(interval, timerScale);
                 RefreshAuctionItems();
             }
-        }
-
-        public void OnRefresh()
-        {
-            OnAuctionExpired();
-        }
-
-        public void OnAuctionExpired()
-        {
-            _tradingPostService?.ClearAuction();
-            _nextAuctionEndTime = DateTime.UtcNow + DefaultAuctionInterval;
-            RefreshAuctionItems();
         }
 
         public const float MIN_CANDIDATE_WEIGHT = 0.05f;
@@ -108,6 +87,7 @@ namespace ElementalBlacksmithStory.UI.Strategy
         private readonly SO_MaterialDatabase _materialDatabase;
         private readonly SO_RuneDatabase _runeDatabase;
 
+        private readonly CompositeDisposable _disposables = new();
         private readonly List<IShopItem> _bidGoods = new(16);
         private readonly List<AuctionCandidate> _candidateBuffer = new(128);
         private readonly HashSet<uint> _currentBranchDeficitMatIds = new(16);
@@ -116,8 +96,6 @@ namespace ElementalBlacksmithStory.UI.Strategy
         private ulong _cachedMaxWeaponValue;
         private ulong _cachedMaxMaterialValue;
         private ulong _cachedMaxRuneValue;
-
-        public bool CanRefresh => false;
         [Inject]
         public BidModeStrategy(
             BidPresenter presenter,
@@ -140,6 +118,13 @@ namespace ElementalBlacksmithStory.UI.Strategy
             _weaponDatabase = weaponDatabase;
             _materialDatabase = materialDatabase;
             _runeDatabase = runeDatabase;
+
+            if (_tradingPostService != null)
+            {
+                _tradingPostService.OnAuctionExpiredAsObservable
+                    .Subscribe(this, static (_, self) => self.RefreshAuctionItems())
+                    .AddTo(_disposables);
+            }
         }
 
         public ulong GetPrice(IShopItem item)
@@ -164,7 +149,7 @@ namespace ElementalBlacksmithStory.UI.Strategy
         /// <summary>
         /// 경매 품목은 통째로 입찰/낙찰받는 고정 묶음(번들) 단위이므로 item.Count를 번들 수량으로 반환
         /// </summary>
-        public uint GetBundleCount(IShopItem item) => item != null && item.Count > 0 ? item.Count : 1u;
+        public int GetBundleCount(IShopItem item) => item != null && item.Count > 0 ? item.Count : 1;
 
         /// <summary>
         /// 아이템 클릭 시 경매 입찰 모달을 오픈
@@ -181,13 +166,13 @@ namespace ElementalBlacksmithStory.UI.Strategy
             results.Clear();
             if (isSellMode) return UniTask.CompletedTask;
 
-            if (_nextAuctionEndTime == default)
+            if (_tradingPostService != null && _tradingPostService.NextAuctionEndTime == default)
             {
                 Initialize();
             }
-            else if (_nextAuctionEndTime <= DateTime.UtcNow || _bidGoods.Count == 0)
+            else if (_bidGoods.Count == 0)
             {
-                OnAuctionExpired();
+                RefreshAuctionItems();
             }
 
             for (int i = 0; i < _bidGoods.Count; i++)
@@ -236,10 +221,10 @@ namespace ElementalBlacksmithStory.UI.Strategy
                 _candidateBuffer[selectedIndex] = _candidateBuffer[lastIndex];
                 _candidateBuffer.RemoveAt(lastIndex);
 
-                uint stock = 1;
+                int stock = 1;
                 if (picked.Category == ItemCategory.Material)
                 {
-                    stock = CalculateMaterialBundleCount(picked.UnitValue, progression);
+                    stock = (int)CalculateMaterialBundleCount(picked.UnitValue, progression);
                 }
 
                 IShopItem shopItem = _itemShopFactory.Create(picked.ItemId, stock);
@@ -249,6 +234,8 @@ namespace ElementalBlacksmithStory.UI.Strategy
                 _tradingPostService?.RegisterBidItem(shopItem, new BidContext(string.Empty, startPrice));
                 _bidGoods.Add(shopItem);
             }
+
+            _tradingPostService?.NotifyAuctionRefreshed();
         }
 
         /// <summary>
@@ -258,7 +245,7 @@ namespace ElementalBlacksmithStory.UI.Strategy
         {
             if (item == null) return 0;
 
-            uint count = item.Count > 0 ? item.Count : 1u;
+            uint count = (uint)Math.Max(1, item.Count);
             ulong standardTotalValue = item.Value * count;
             float ratio = UnityEngine.Random.Range(MIN_STARTING_BID_RATIO, MAX_STARTING_BID_RATIO);
 
@@ -512,6 +499,11 @@ namespace ElementalBlacksmithStory.UI.Strategy
                     }
                 }
             }
+        }
+
+        public void Dispose()
+        {
+            _disposables.Dispose();
         }
     }
 }

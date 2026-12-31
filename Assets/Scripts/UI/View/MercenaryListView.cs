@@ -21,5 +21,27 @@ namespace ElementalBlacksmithStory.UI
 
         [BoxGroup("그리드"), LabelText("가상화 그리드 스크롤뷰"), SerializeField]
         private VirtualizedGridScrollView _scrollView;
+
+        public void Show()
+        {
+            gameObject.SetActive(true);
+        }
+        public void Hide()
+        {
+            gameObject.SetActive(false);
+        }
+        public void InitializeGrid(IVirtualScrollAdapter adapter)
+        {
+            if (_scrollView == null)
+            {
+                Debug.LogError("[MercenaryListView]_scrollView가 없습니다.");
+                return;
+            }
+            _scrollView.Initialize(adapter);
+        }
+        public void RefreshGrid(bool resetScroll)
+        {
+            if (_scrollView != null) _scrollView.Refresh(resetScroll);
+        }
     }
 }

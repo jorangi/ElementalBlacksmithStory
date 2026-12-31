@@ -86,7 +86,7 @@ namespace ElementalBlacksmithStory.Editor
                     isFixedProp.boolValue = EditorGUI.ToggleLeft(fixedRect, "고정 입고", isFixedProp.boolValue);
 
                     var stockLabelRect = new Rect(rect.x + fixedWidth + 10, y2, 45, lineHeight);
-                    EditorGUI.LabelField(stockLabelRect, "수량:");
+                    EditorGUI.LabelField(stockLabelRect, new GUIContent("수량:", "0: 품절, -1: 무한 재고"));
 
                     float stockFieldWidth = 80f;
                     var stockRect = new Rect(rect.x + fixedWidth + 55, y2, stockFieldWidth, lineHeight);

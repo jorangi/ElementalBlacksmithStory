@@ -23,7 +23,7 @@ namespace ElementalBlacksmithStory.Core
             _runeDatabase = runeDatabase;
         }
 
-        public IShopItem Create(uint id, uint stock = 1)
+        public IShopItem Create(uint id, int stock = 1)
         {
             ItemCategory category = ItemIdHelper.GetCategory(id);
 
@@ -46,7 +46,7 @@ namespace ElementalBlacksmithStory.Core
                         var wep = _weaponDatabase.Get(id);
                         if (wep != null)
                         {
-                            var weapon = new Weapon(wep);
+                            var weapon = new Weapon(wep, count: stock);
                             return weapon;
                         }
                     }

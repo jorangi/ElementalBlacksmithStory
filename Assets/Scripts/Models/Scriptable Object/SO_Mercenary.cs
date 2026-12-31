@@ -21,10 +21,23 @@ namespace ElementalBlacksmithStory.Data
 
         [Header("용병 기본 데이터")]
         public string MercName;
+        [Tooltip("이름 위에 표시할 칭호. 없으면 비워 둠"), SerializeField]
+        private string _title;
+        public string Title => _title;
         public uint SpriteId;
         [TextArea(3, 5)]
         public string Description;
         public WeaponType WeaponType;
+
+        [Header("특성 카드")]
+        [Tooltip("특성 카드에 보여줄 스탠딩 그림의 영역"), SerializeField]
+        private SpriteFocus _cardFocus = new(0.5f, 0.05f, 0.55f);
+        public SpriteFocus CardFocus => _cardFocus;
+
+        [Header("특성 데이터")]
+        [Tooltip("특성 칸이 열리는 레벨. 항목 수가 곧 칸 수"), SerializeField]
+        private int[] _perkUnlockLevels = { 10, 20, 30, 40, 50 };
+        public IReadOnlyList<int> PerkUnlockLevels => _perkUnlockLevels;
 
         [Header("스탯 데이터")]
         public List<BaseStat> BaseStats = new();

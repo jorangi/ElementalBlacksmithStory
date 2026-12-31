@@ -56,7 +56,9 @@ namespace ElementalBlacksmithStory.UI
         }
         public void SetIcon(Sprite sprite)
         {
-            if (_itemIcon != null) _itemIcon.sprite = sprite;
+            if (_itemIcon == null) return;
+            _itemIcon.sprite = sprite;
+            _itemIcon.enabled = sprite != null;
         }
         public bool IsMutitple => isMultiple;
         public void SetAmount(uint amount)

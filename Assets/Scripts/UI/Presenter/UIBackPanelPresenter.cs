@@ -1,8 +1,6 @@
 using System;
-using Cysharp.Threading.Tasks;
 using R3;
 using VContainer;
-using VContainer.Unity;
 
 namespace ElementalBlacksmithStory.UI
 {
@@ -19,12 +17,12 @@ namespace ElementalBlacksmithStory.UI
 
         public void Show()
         {
-            _backPanelView.Show().Forget();
+            _backPanelView.Show();
         }
 
         public void Hide()
         {
-            _backPanelView.Hide().Forget();
+            _backPanelView.Hide();
         }
 
         public void Dispose()

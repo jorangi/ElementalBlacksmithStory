@@ -286,7 +286,9 @@ namespace ElementalBlacksmithStory.UI
 
             WeaponNodeUI currentNode = Instantiate(nodePrefab, nodeContainer);
             currentNode.Setup(weapon, spriteLoader).Forget();
+#if UNITY_EDITOR
             currentNode.name = $"Node_{weapon.weaponName}";
+#endif
             currentNode.RectTransform.anchoredPosition = new Vector2(posX, posY);
 
             nodes[weapon.Id] = currentNode;
@@ -343,7 +345,9 @@ namespace ElementalBlacksmithStory.UI
                         if (!_branches.ContainsKey(key))
                         {
                             WeaponTreeBranchView branch = Instantiate(branchPrefab, branchContainer);
+#if UNITY_EDITOR
                             branch.name = $"Branch_{parentWeapon.weaponName}->{childWeapon.weaponName}";
+#endif
                             branch.SetNodes(kvp.Value.RectTransform, childUI.RectTransform);
                             branch.SetHighlight(false);
                             _branches[key] = branch;

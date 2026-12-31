@@ -8,6 +8,7 @@ using VContainer.Unity;
 namespace ElementalBlacksmithStory.UI
 {
     [RequireComponent(typeof(Button))]
+    [DisallowMultipleComponent]
     public class UIButtonSound : MonoBehaviour
     {
         [SerializeField] private uint _soundId = 40106;

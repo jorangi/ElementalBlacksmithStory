@@ -46,13 +46,24 @@ namespace ElementalBlacksmithStory.Core
             _sfxPublisher = sfxPublisher;
             _exitSubscription = exitSubscriber.Subscribe(_ => { Debug.Log("게임을 정상적으로 종료했습니다."); Application.Quit(); });
 
+#if UNITY_EDITOR
             // 테스트
-            // uint mercId = 91001;
-            // uint weaponId = 10005;
-            // playerData.AddMercenary(new MercenaryData(mercenaryDatabase.Get(mercId)));
-            // playerData.GetMercenary(mercId).EquipWeapon(new Weapon(weaponDatabase.Get(weaponId)));
-            // mercenaryInfoPresenter.SetData(playerData.GetMercenary(mercId));
-            // mercenaryInfoPresenter.Show();
+            uint mercId = 91001;
+            uint weaponId = 10005;
+            int testLevel = 30;
+            MercenaryData testMercenary = new(mercenaryDatabase.Get(mercId));
+            testMercenary.LevelUp(testLevel - testMercenary.Level);
+            testMercenary.EquipWeapon(new Weapon(weaponDatabase.Get(weaponId)));
+            playerData.AddMercenary(testMercenary);
+
+            mercId = 91002;
+            weaponId = 11001;
+            testLevel = 20;
+            MercenaryData testMercenary2 = new(mercenaryDatabase.Get(mercId));
+            testMercenary2.LevelUp(testLevel - testMercenary2.Level);
+            testMercenary2.EquipWeapon(new Weapon(weaponDatabase.Get(weaponId)));
+            playerData.AddMercenary(testMercenary2);
+#endif
         }
         public void Start()
         {

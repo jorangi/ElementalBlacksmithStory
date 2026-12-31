@@ -30,6 +30,7 @@ namespace ElementalBlacksmithStory.UI
         private readonly EquipmentInventory _equipmentInventory;
         private readonly RuneInventory _runeInventory;
         private readonly IPublisher<StartShopDialogueEvent> _shopDialoguePublisher;
+        private readonly UIBackPanelPresenter _uIBackPanelPresenter;
 
         private bool _isSellMode = false;
         public bool IsSellMode => _isSellMode;
@@ -66,11 +67,13 @@ namespace ElementalBlacksmithStory.UI
         private uint _modalItemId;
         private uint _modalAmount;
         private ulong _modalUnitPrice;
+        private int _modalOpenVersion;
 
         [Inject]
         public ShopCartPresenter(
             PlayerData playerData,
             ShopCartView view,
+            UIBackPanelPresenter uIBackPanelPresenter,
             SelectShopAmountView selectShopAmountView,
             MaterialSpriteLoader materialSpriteLoader,
             WeaponSpriteLoader weaponSpriteLoader,
@@ -180,7 +183,7 @@ namespace ElementalBlacksmithStory.UI
                 {
                     if (self._cartItems.TryGetValue(itemId, out var entry))
                     {
-                        self.OpenAmountModal(entry.item).Forget();
+                        self.OpenAmountModal(entry.item);
                     }
                 })
                 .AddTo(_disposables);
@@ -431,8 +434,8 @@ namespace ElementalBlacksmithStory.UI
             else
             {
                 uint maxByMoney = GetMaxAffordableAmount(_modalItemId, _modalUnitPrice);
-                uint stock = _currentModalItem.Count;
-                return stock < maxByMoney ? stock : maxByMoney;
+                int stock = _currentModalItem.Count;
+                return stock >= 0 && stock < maxByMoney ? (uint)stock : maxByMoney;
             }
         }
 
@@ -455,18 +458,18 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        public async UniTask OpenAmountModal(IShopItem item)
+        public void OpenAmountModal(IShopItem item)
         {
             if (item == null) return;
-            _view.ShowModal();
             _currentModalItem = item;
             _modalItemId = item.Id;
+            int openVersion = ++_modalOpenVersion;
 
             bool isWeapon = item is Weapon;
             uint currentCartAmount = _cartItems.TryGetValue(item.Id, out var entry) ? entry.ea : 1;
             _modalAmount = isWeapon ? 1 : currentCartAmount;
 
-            Sprite sprite = await GetItemSpriteAsync(item.ItemId);
+            bool hasCachedSprite = TryGetCachedItemSprite(item.ItemId, out Sprite sprite);
 
             string itemName = item.Name;
             _modalUnitPrice = item.Value;
@@ -488,9 +491,47 @@ namespace ElementalBlacksmithStory.UI
                 _selectShopAmountView.SetPurchaseButtonText("구매");
             }
 
-            uint stockCount = _isSellMode ? 0u : item.Count;
+            int stockCount = _isSellMode ? 0 : item.Count;
             _selectShopAmountView.SetData(sprite, itemName, item.Description, _modalUnitPrice, _modalAmount, maxAffordable, stockCount);
             UpdateModalPriceAndWallet();
+            _selectShopAmountView.Show();
+
+            if (!hasCachedSprite)
+            {
+                LoadModalIconAsync(item.ItemId, openVersion).Forget();
+            }
+        }
+
+        private async UniTaskVoid LoadModalIconAsync(uint spriteId, int openVersion)
+        {
+            Sprite sprite = await GetItemSpriteAsync(spriteId);
+            if (_modalOpenVersion != openVersion || _selectShopAmountView == null || !_selectShopAmountView.IsActivated)
+            {
+                return;
+            }
+            _selectShopAmountView.SetIcon(sprite);
+        }
+
+        private bool TryGetCachedItemSprite(uint spriteId, out Sprite sprite)
+        {
+            switch (ItemIdHelper.GetCategory(spriteId))
+            {
+                case ItemCategory.Weapon:
+                    if (_weaponSpriteLoader != null) return _weaponSpriteLoader.TryGetCachedSprite(spriteId, out sprite);
+                    sprite = null;
+                    return false;
+                case ItemCategory.Material:
+                    if (_materialSpriteLoader != null) return _materialSpriteLoader.TryGetCachedSprite(spriteId, out sprite);
+                    sprite = null;
+                    return false;
+                case ItemCategory.Rune:
+                    if (_runeSpriteLoader != null) return _runeSpriteLoader.TryGetCachedSprite(spriteId, out sprite);
+                    sprite = null;
+                    return false;
+                default:
+                    sprite = null;
+                    return true;
+            }
         }
 
         public async UniTask SetItem(uint itemId, int ea)
@@ -500,7 +541,7 @@ namespace ElementalBlacksmithStory.UI
                 var mat = _materialDatabase.Get(itemId);
                 if (mat != null)
                 {
-                    await AddItem(new MaterialShopItem(mat, (uint)ea), (uint)ea);
+                    await AddItem(new MaterialShopItem(mat, ea), (uint)ea);
                 }
             }
             else
@@ -524,7 +565,7 @@ namespace ElementalBlacksmithStory.UI
                     return;
                 }
             }
-            else if (item.Count > 0)
+            else if (item.Count >= 0)
             {
                 uint currentCartEA = _cartItems.TryGetValue(item.Id, out var cur) ? cur.ea : 0;
                 if (currentCartEA >= item.Count)
@@ -533,7 +574,7 @@ namespace ElementalBlacksmithStory.UI
                 }
                 if (currentCartEA + ea > item.Count)
                 {
-                    ea = item.Count - currentCartEA;
+                    ea = (uint)item.Count - currentCartEA;
                 }
             }
 

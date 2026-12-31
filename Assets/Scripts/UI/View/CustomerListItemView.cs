@@ -31,7 +31,7 @@ namespace ElementalBlacksmithStory.UI
 
             if (_pricePerAmountText != null)
             {
-                uint amount = data.Item != null ? data.Item.Count : 1u;
+                uint amount = data.Item != null ? (uint)data.Item.Count : 1u;
                 bool showPerAmount = amount > 1u && price > 0UL;
                 _pricePerAmountText.gameObject.SetActive(showPerAmount);
                 if (showPerAmount)

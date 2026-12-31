@@ -105,6 +105,6 @@ namespace ElementalBlacksmithStory.UI.Strategy
             }
             return UniTask.CompletedTask;
         }
-        public uint GetBundleCount(IShopItem item) => item.Count;
+        public int GetBundleCount(IShopItem item) => item.Count;
     }
 }

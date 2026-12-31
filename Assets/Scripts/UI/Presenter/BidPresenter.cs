@@ -61,8 +61,11 @@ namespace ElementalBlacksmithStory.UI
             _view.OnBidButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {
-                    self._service.Bid(self._currentTargetId, new BidContext("player", self._settedPrice));
-                    self._playerData.TrySpend(self._settedPrice);
+                    if (!self._service.Bid(self._currentTargetId, new BidContext("player", self._settedPrice)))
+                    {
+                        self.UpdateBidPriceDisplay();
+                        return;
+                    }
                     if (self._sessionNavigationService.CurrentSessionName.CurrentValue != self.SessionType
                         || !self._sessionNavigationService.TryPopSession())
                     {
@@ -92,10 +95,10 @@ namespace ElementalBlacksmithStory.UI
             _view.OnChangedBidPriceAsObservable()
                 .Subscribe(this, static (e, self) =>
                 {
-                    ulong money = self._playerData.Money.CurrentValue;
-                    if (e > money)
+                    ulong maxBid = self.GetMaxAffordableBid();
+                    if (e > maxBid)
                     {
-                        self._settedPrice = money;
+                        self._settedPrice = maxBid;
                         self._view.SetBidPrice(self._settedPrice);
                     }
                     else
@@ -110,10 +113,10 @@ namespace ElementalBlacksmithStory.UI
                 .Subscribe(this, static (_, self) =>
                 {
                     ulong step = self.GetPriceStep(self._settedPrice);
-                    ulong money = self._playerData.Money.CurrentValue;
-                    self._settedPrice = (self._settedPrice <= money && money - self._settedPrice >= step)
+                    ulong maxBid = self.GetMaxAffordableBid();
+                    self._settedPrice = (self._settedPrice <= maxBid && maxBid - self._settedPrice >= step)
                         ? self._settedPrice + step
-                        : money;
+                        : maxBid;
                     self._view.SetBidPrice(self._settedPrice);
                     self.UpdateBidPriceDisplay();
                 }).AddTo(_disposables);
@@ -124,8 +127,8 @@ namespace ElementalBlacksmithStory.UI
                 {
                     ulong step = self.GetPriceStep(self._settedPrice);
                     ulong nextPrice = self._settedPrice > step ? self._settedPrice - step : 0UL;
-                    ulong money = self._playerData.Money.CurrentValue;
-                    self._settedPrice = nextPrice > money ? money : nextPrice;
+                    ulong maxBid = self.GetMaxAffordableBid();
+                    self._settedPrice = nextPrice > maxBid ? maxBid : nextPrice;
                     self._view.SetBidPrice(self._settedPrice);
                     self.UpdateBidPriceDisplay();
                 }).AddTo(_disposables);
@@ -137,6 +140,10 @@ namespace ElementalBlacksmithStory.UI
             if (e.NewItem.Key == _currentTargetId && (e.Action == NotifyCollectionChangedAction.Add || e.Action == NotifyCollectionChangedAction.Replace))
             {
                 SetHighestBid(e.NewItem.Value);
+                if (_view != null && _view.IsActivated)
+                {
+                    UpdateBidPriceDisplay();
+                }
             }
             else if (e.OldItem.Key == _currentTargetId && (e.Action == NotifyCollectionChangedAction.Remove || e.Action == NotifyCollectionChangedAction.Reset))
             {
@@ -153,7 +160,7 @@ namespace ElementalBlacksmithStory.UI
             if (item == null) return;
 
             _currentTargetId = item.Id;
-            _currentItemCount = item.Count > 0 ? item.Count : 1u;
+            _currentItemCount = (uint)Math.Max(1, item.Count);
             if (_service.HighestBids.TryGetValue(_currentTargetId, out var bid))
             {
                 SetHighestBid(bid);
@@ -175,7 +182,7 @@ namespace ElementalBlacksmithStory.UI
                 default:
                     break;
             }
-            _view.SetItem(item.Name, sprite, item.Count);
+            _view.SetItem(item.Name, sprite, (uint)item.Count);
         }
         public void SetHighestBid(BidContext bid)
         {
@@ -212,14 +219,32 @@ namespace ElementalBlacksmithStory.UI
             _view.SetPriceBreakdown(unitPrice, _settedPrice);
 
             ulong money = _playerData.Money.CurrentValue;
-            ulong remaining = money >= _settedPrice ? money - _settedPrice : 0UL;
+            ulong additionalCost = GetAdditionalCost(_settedPrice);
+            ulong remaining = money >= additionalCost ? money - additionalCost : 0UL;
             _view.SetRemainingWallet(remaining);
 
             _service.HighestBids.TryGetValue(_currentTargetId, out var bid);
-            _view.SetInteract(IsBidValid(bid));
+            _view.SetInteract(IsBidValid(bid, money, additionalCost));
         }
 
-        private bool IsBidValid(BidContext bid) => string.IsNullOrEmpty(bid.Bidder) ? _settedPrice >= bid.Price : _settedPrice > bid.Price;
+        private ulong GetMaxAffordableBid()
+        {
+            ulong money = _playerData.Money.CurrentValue;
+            ulong committed = _service.GetPlayerCommittedBid(_currentTargetId);
+            return ulong.MaxValue - money < committed ? ulong.MaxValue : money + committed;
+        }
+
+        private ulong GetAdditionalCost(ulong targetPrice)
+        {
+            ulong committed = _service.GetPlayerCommittedBid(_currentTargetId);
+            return targetPrice > committed ? targetPrice - committed : 0UL;
+        }
+
+        private bool IsBidValid(BidContext bid, ulong money, ulong additionalCost)
+        {
+            bool beatsCurrent = string.IsNullOrEmpty(bid.Bidder) ? _settedPrice >= bid.Price : _settedPrice > bid.Price;
+            return beatsCurrent && additionalCost > 0UL && money >= additionalCost;
+        }
         public void Hide()
         {
             _uiBackPanelPresenter.Hide();

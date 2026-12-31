@@ -28,6 +28,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterMessageBroker<AcquireItemEvent>(options);
             builder.RegisterMessageBroker<RegisterBargainItemEvent>(options);
             builder.RegisterMessageBroker<QuickSellCompleteEvent>(options);
+            builder.RegisterMessageBroker<AppResumedEvent>(options);
 
             // VFX / Particle 이벤트
             builder.RegisterMessageBroker<CoinParticleEvent>(options);

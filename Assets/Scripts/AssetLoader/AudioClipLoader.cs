@@ -20,6 +20,7 @@ namespace ElementalBlacksmithStory.Core
         private bool _isLoaded = false;
         private readonly Dictionary<uint, AudioClip> _audioClips = new();
         private readonly List<AsyncOperationHandle<AudioClip>> _loadedHandles = new();
+        private readonly Dictionary<uint, int> _lastRequestedFrames = new();
         private readonly CompositeDisposable _disposables = new();
         private ISubscriber<PlaySoundEvent> _subscriber;
         [SerializeField] private AudioSource _audioSource;
@@ -55,8 +56,21 @@ namespace ElementalBlacksmithStory.Core
             _subscriber = subscriber;
             _subscriber.Subscribe(e =>
             {
+                if (!e._isLoop && !TryMarkRequested(e.Id)) return;
                 PlaySoundAsync(e).Forget();
             }).AddTo(_disposables);
+        }
+
+        /// <summary>
+        /// 같은 효과음이 한 프레임에 겹쳐 재생되면 소리가 커지므로, 프레임당 첫 요청만 허용
+        /// </summary>
+        private bool TryMarkRequested(uint id)
+        {
+            int frame = Time.frameCount;
+            if (_lastRequestedFrames.TryGetValue(id, out int lastFrame) && lastFrame == frame) return false;
+
+            _lastRequestedFrames[id] = frame;
+            return true;
         }
 
         private async UniTaskVoid PlaySoundAsync(PlaySoundEvent e)

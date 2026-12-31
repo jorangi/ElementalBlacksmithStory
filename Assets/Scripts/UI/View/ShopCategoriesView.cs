@@ -85,7 +85,9 @@ namespace ElementalBlacksmithStory.UI
                 return null;
             }
 
+#if UNITY_EDITOR
             instance.name = $"Category_{categoryId}";
+#endif
             var buttonView = instance.GetComponent<ShopCategoryButtonView>();
             if (buttonView == null)
             {

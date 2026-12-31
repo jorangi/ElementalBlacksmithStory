@@ -41,7 +41,10 @@ namespace ElementalBlacksmithStory.UI
             _quickSellCompleteSubscriber.Subscribe(this).AddTo(_disposables);
             _view.OnConfirmClickAsObservable().Subscribe
             (
-                this, static (_, self) => { self._view.Hide(); }
+                this, static (_, self) =>
+                {
+                    if (self._sessionNavigationService.TryPopSession()) self.OnBack();
+                }
             ).AddTo(_disposables);
         }
 

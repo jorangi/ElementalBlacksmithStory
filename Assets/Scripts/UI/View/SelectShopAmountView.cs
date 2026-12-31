@@ -1,6 +1,8 @@
 using System;
 using Cysharp.Text;
 using ElementalBlacksmithStory.Core;
+using LitMotion;
+using LitMotion.Extensions;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -49,11 +51,9 @@ namespace ElementalBlacksmithStory.UI
         /// <param name="unitPrice">개당 단가</param>
         /// <param name="currentAmount">현재 카트 수량</param>
         /// <param name="maxAmount">최대 수량</param>
-        /// <param name="stockCount">판매 중인 재고 수량 (0이면 이름만 표시)</param>
-        public void SetData(Sprite sprite, string name, string description, ulong unitPrice, uint currentAmount, uint maxAmount, uint stockCount = 0)
+        /// <param name="stockCount">판매 중인 재고 수량 (0 이하면 이름만 표시)</param>
+        public void SetData(Sprite sprite, string name, string description, ulong unitPrice, uint currentAmount, uint maxAmount, int stockCount = 0)
         {
-            if (panel != null) panel.SetActive(true);
-            gameObject.SetActive(true);
             if (iconImage != null) iconImage.sprite = sprite;
             if (materialNameText != null)
             {
@@ -76,6 +76,11 @@ namespace ElementalBlacksmithStory.UI
             }
             MaterialCount = maxAmount;
             SetAmount(currentAmount);
+        }
+
+        public void SetIcon(Sprite sprite)
+        {
+            if (iconImage != null) iconImage.sprite = sprite;
         }
 
         public void SetAmount(uint amount)
@@ -233,11 +238,46 @@ namespace ElementalBlacksmithStory.UI
         public Observable<Unit> OnPurchaseAsObservable() => purchaseButton != null ? purchaseButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnSubmitAsObservable() => submitButton != null ? submitButton.OnClickAsObservable() : Observable.Empty<Unit>();
         public Observable<Unit> OnCancelAsObservable() => cancelButton != null ? cancelButton.OnClickAsObservable() : Observable.Empty<Unit>();
+        private const float ANIM_DUR = 0.3f;
+        private MotionHandle _motionHandle;
+        private Action _onHideComplete;
+
+        public void Show()
+        {
+            if (panel != null) panel.SetActive(true);
+            gameObject.SetActive(true);
+
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
+            _motionHandle = LMotion.Create(Vector3.zero, Vector3.one, ANIM_DUR)
+                                    .WithEase(Ease.InOutQuint)
+                                    .BindToLocalScale(transform)
+                                    .AddTo(this);
+        }
 
         public void Hide()
         {
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
+
+            if (!gameObject.activeSelf && (panel == null || !panel.activeSelf)) return;
+
+            _onHideComplete ??= OnHideComplete;
+
+            _motionHandle = LMotion.Create(Vector3.one, Vector3.zero, ANIM_DUR)
+                                    .WithEase(Ease.InOutQuint)
+                                    .WithOnComplete(_onHideComplete)
+                                    .BindToLocalScale(transform)
+                                    .AddTo(this);
+        }
+
+        private void OnHideComplete()
+        {
             if (panel != null) panel.SetActive(false);
             gameObject.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (_motionHandle.IsActive()) _motionHandle.Cancel();
         }
     }
 }

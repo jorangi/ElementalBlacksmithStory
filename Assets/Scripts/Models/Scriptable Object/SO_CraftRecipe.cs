@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cysharp.Text;
 using UnityEditor;
 using UnityEngine;
 
@@ -32,7 +33,7 @@ namespace ElementalBlacksmithStory.Data
         [Header("제작법 아이디")]
         public uint Id => uint.Parse(this.name);
         [Header("제작법 이름")]
-        public string RecipeName => $"{recipeOutcome.resultWeapon.name ?? ""} 제작법";
+        public string RecipeName => ZString.Format("{0} 제작법", recipeOutcome.resultWeapon.name ?? string.Empty);
         [Header("제작법 재료")]
         public List<RecipeMaterial> recipeMaterials;
         [Header("제작법 성공")]

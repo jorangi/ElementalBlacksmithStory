@@ -12,10 +12,12 @@ namespace ElementalBlacksmithStory.Data
         public uint Id => _baseData.Id;
         public uint SpriteId => _baseData.SpriteId;
         public string Name => _baseData.MercName;
+        public string Title => _baseData.Title;
         public WeaponType WeaponType => _baseData.WeaponType;
+        public SpriteFocus CardFocus => _baseData.CardFocus;
 
         [Header("기본 데이터")]
-        private readonly int _level = 1;
+        private int _level = 1;
         public int Level { get => _level; }
         private readonly int _exp = 0;
         public int Exp { get => _exp; }
@@ -39,7 +41,10 @@ namespace ElementalBlacksmithStory.Data
 
         [Header("장비 데이터")]
         private Weapon _weapon;
-        public uint WeaponId => _weapon.WeaponId;
+        /// <summary>
+        /// 장착 무기 ID, 무기가 없으면 0
+        /// </summary>
+        public uint WeaponId => _weapon != null ? _weapon.WeaponId : 0;
         //추후 방어구나 장신구 등이 추가될 수 있음
         public MercenaryData(SO_Mercenary baseData, Weapon weapon = null, IReadOnlyDictionary<StatType, IReadOnlyList<StatModifier>> modifiers = null)
         {
@@ -53,6 +58,13 @@ namespace ElementalBlacksmithStory.Data
                 modifiers?.TryGetValue(statType, out mods);
                 _stats[i] = new Stat(baseData.GetBaseStat(statType), mods ?? empty);
             }
+
+            IReadOnlyList<int> unlockLevels = baseData.PerkUnlockLevels;
+            for (int i = 0; i < unlockLevels.Count; i++)
+            {
+                _perkSlots.Add(new PerkSlotData(unlockLevels[i], PerkSlotState.Locked));
+            }
+            UnlockPerkSlots();
 
             _hp = GetStatValue(StatType.HP);
             if (weapon != null)
@@ -77,6 +89,45 @@ namespace ElementalBlacksmithStory.Data
             int idx = (int)statType;
             if (idx < 0 || idx >= StatTypeCount) return null;
             return _stats[idx];
+        }
+        /// <summary>
+        /// 레벨을 올리고, 조건을 만족한 특성 칸을 여는 함수
+        /// </summary>
+        /// <param name="amount">올릴 레벨 수</param>
+        // TODO: 경험치, 최대 레벨, 레벨별 능력치 상승은 기획 확정 후 추가
+        public void LevelUp(int amount = 1)
+        {
+            if (amount <= 0) return;
+            _level += amount;
+            UnlockPerkSlots();
+        }
+        /// <summary>
+        /// 현재 레벨로 열 수 있는 잠긴 칸을 선택 가능으로 바꾸는 함수
+        /// </summary>
+        private void UnlockPerkSlots()
+        {
+            for (int i = 0; i < _perkSlots.Count; i++)
+            {
+                PerkSlotData slot = _perkSlots[i];
+                if (slot.State != PerkSlotState.Locked || _level < slot.UnlockLevel) continue;
+                _perkSlots[i] = new PerkSlotData(slot.UnlockLevel, PerkSlotState.Selectable);
+            }
+        }
+        /// <summary>
+        /// 선택 가능한 칸에 특성을 확정하는 함수
+        /// </summary>
+        /// <returns>확정했으면 true, 고를 수 없는 칸이면 false</returns>
+        // TODO: 특성의 실제 능력치 적용은 기획 확정 후 추가
+        public bool TrySelectPerk(int slotIndex, SO_PerkData perk)
+        {
+            if (perk == null || (uint)slotIndex >= (uint)_perkSlots.Count) return false;
+
+            PerkSlotData slot = _perkSlots[slotIndex];
+            if (slot.State != PerkSlotState.Selectable) return false;
+
+            _perkSlots[slotIndex] = new PerkSlotData(
+                slot.UnlockLevel, PerkSlotState.Selected, perk.PerkName, perk.Description, perk.Id);
+            return true;
         }
         /// <summary>
         /// 피해를 입는 함수

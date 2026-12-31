@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using ElementalBlacksmithStory.Data;
 using UnityEngine;
@@ -29,11 +30,16 @@ namespace ElementalBlacksmithStory.Core
         private const float PREFERRED_DESIRE_MULTIPLIER = 1.15f;
         private const float PREFERRED_PRICE_RATING_MULTIPLIER = 1.10f;
 
+        private const int MAX_FAST_FORWARD_STEPS = 2048;
+        private float _timerScale = 1f;
+
         /// <summary>
         /// 경매 참여자 목록 (key: 물품 인스턴스 id, value: 참여자 목록)
         /// </summary>
         private readonly Dictionary<uint, List<AuctionBidder>> _bidders = new();
-        private Queue<AuctionBidder> _bidQueue = new();
+        private readonly Dictionary<uint, IShopItem> _items = new();
+        private readonly List<uint> _fastForwardItemBuffer = new(16);
+        private readonly Queue<AuctionBidder> _bidQueue = new();
 
         public IReadOnlyDictionary<uint, List<AuctionBidder>> Bidders => _bidders;
 
@@ -42,7 +48,7 @@ namespace ElementalBlacksmithStory.Core
 
         private readonly Dictionary<uint, CancellationTokenSource> _itemCts = new();
 
-        public static readonly Color MutedCoral = new Color(0.90f, 0.54f, 0.52f);
+        public static readonly Color MutedCoral = new(0.90f, 0.54f, 0.52f);
 
         [Inject]
         public AuctionSimulatingService(
@@ -121,7 +127,9 @@ namespace ElementalBlacksmithStory.Core
                 string rawName = nameCount > 0
                     ? group._customerNames[UnityEngine.Random.Range(0, nameCount)]
                     : group._customerGroupName;
-                string fullName = string.IsNullOrEmpty(group._customerGroupTitle) ? rawName : $"{group._customerGroupTitle} {rawName}";
+                string fullName = string.IsNullOrEmpty(group._customerGroupTitle)
+                    ? rawName
+                    : ZString.Format("{0} {1}", group._customerGroupTitle, rawName);
 
                 float maxPriceRating = UnityEngine.Random.Range(group.minEstimateRatio, group.maxEstimateRatio);
                 float bidIncrement = UnityEngine.Random.Range(group.minInterpolation, group.maxInterpolation);
@@ -148,6 +156,18 @@ namespace ElementalBlacksmithStory.Core
             }
 
             RegistBidders(item.Id, bidderList);
+            _items[item.Id] = item;
+            StartSimulation(item);
+        }
+
+        private void StartSimulation(IShopItem item)
+        {
+            if (_itemCts.TryGetValue(item.Id, out var prevCts))
+            {
+                prevCts.Cancel();
+                prevCts.Dispose();
+            }
+
             var cts = new CancellationTokenSource();
             _itemCts[item.Id] = cts;
             Simulate(item, cts.Token).Forget();
@@ -165,9 +185,15 @@ namespace ElementalBlacksmithStory.Core
             _bidders[itemId] = bidders;
         }
 
+        public void SetTimerScale(float timerScale)
+        {
+            _timerScale = timerScale > 0f ? timerScale : 1f;
+        }
+
         public void RemoveBidders(uint itemId)
         {
             _bidders.Remove(itemId);
+            _items.Remove(itemId);
             if (_itemCts.TryGetValue(itemId, out var cts))
             {
                 cts.Cancel();
@@ -175,27 +201,97 @@ namespace ElementalBlacksmithStory.Core
                 _itemCts.Remove(itemId);
             }
         }
+
+        /// <summary>
+        /// 백그라운드 경과 시간만큼 진행 중인 모든 경매 아이템의 NPC 입찰을 동기로 소급 시뮬레이션합니다.
+        /// </summary>
+        public void FastForward(float elapsedSeconds, bool resumeSimulation = true)
+        {
+            if (elapsedSeconds <= 0f || _items.Count == 0) return;
+
+            _fastForwardItemBuffer.Clear();
+            foreach (var kvp in _items)
+            {
+                _fastForwardItemBuffer.Add(kvp.Key);
+            }
+
+            for (int i = 0; i < _fastForwardItemBuffer.Count; i++)
+            {
+                uint itemId = _fastForwardItemBuffer[i];
+                if (!_items.TryGetValue(itemId, out var item)) continue;
+
+                if (_itemCts.TryGetValue(itemId, out var prevCts))
+                {
+                    prevCts.Cancel();
+                    prevCts.Dispose();
+                    _itemCts.Remove(itemId);
+                }
+
+                float remaining = elapsedSeconds;
+                int steps = 0;
+                while (remaining > 0f && steps < MAX_FAST_FORWARD_STEPS)
+                {
+                    float minCooldown = GetMinCooldown(itemId);
+                    if (minCooldown == float.MaxValue) break;
+                    if (minCooldown <= 0f) minCooldown = 1f;
+
+                    float scaledCooldown = Mathf.Max(0.05f, minCooldown * _timerScale);
+                    if (scaledCooldown > remaining)
+                    {
+                        TickBiddersOnly(itemId, remaining / _timerScale);
+                        break;
+                    }
+
+                    remaining -= scaledCooldown;
+                    ProcessBidStep(item, minCooldown);
+                    steps++;
+                }
+
+                if (resumeSimulation && _items.ContainsKey(itemId))
+                {
+                    StartSimulation(item);
+                }
+            }
+
+            _fastForwardItemBuffer.Clear();
+        }
+
         public async UniTask Simulate(IShopItem item, CancellationToken ct = default)
         {
             while (!ct.IsCancellationRequested)
             {
                 float minCooldown = GetMinCooldown(item.Id);
                 if (minCooldown == float.MaxValue) break;
-                bool isCancelled = await UniTask.Delay(TimeSpan.FromSeconds(minCooldown), cancellationToken: ct).SuppressCancellationThrow();
+                float scaledDelay = Mathf.Max(0.05f, minCooldown * _timerScale);
+                bool isCancelled = await UniTask.Delay(TimeSpan.FromSeconds(scaledDelay), cancellationToken: ct).SuppressCancellationThrow();
                 if (isCancelled) break;
 
-                ulong basePrice = item.Value * (item.Count > 0 ? item.Count : 1u);
-                EnqueueExpiredBidders(item.Id, minCooldown);
-                while (_bidQueue.Count > 0)
+                ProcessBidStep(item, minCooldown);
+            }
+        }
+
+        private void ProcessBidStep(IShopItem item, float deltaSeconds)
+        {
+            ulong basePrice = item.Value * (ulong)Math.Max(1, item.Count);
+            EnqueueExpiredBidders(item.Id, deltaSeconds);
+            while (_bidQueue.Count > 0)
+            {
+                var bidder = _bidQueue.Dequeue();
+                ulong currentPrice = _getCurrentPrice != null ? _getCurrentPrice(item.Id) : 0;
+                if (bidder.TryEvaluateBid(currentPrice, basePrice, out ulong nextBidPrice))
                 {
-                    var bidder = _bidQueue.Dequeue();
-                    ulong currentPrice = _getCurrentPrice != null ? _getCurrentPrice(item.Id) : 0;
-                    if (bidder.TryEvaluateBid(currentPrice, basePrice, out ulong nextBidPrice))
-                    {
-                        _onBidAction?.Invoke(item.Id, new BidContext(bidder.Name, nextBidPrice));
-                    }
-                    bidder.ResetTimer();
+                    _onBidAction?.Invoke(item.Id, new BidContext(bidder.Name, nextBidPrice));
                 }
+                bidder.ResetTimer();
+            }
+        }
+
+        private void TickBiddersOnly(uint itemId, float deltaSeconds)
+        {
+            if (!_bidders.TryGetValue(itemId, out var bidders)) return;
+            for (int i = 0; i < bidders.Count; i++)
+            {
+                bidders[i].Tick(deltaSeconds);
             }
         }
         public void SetAuctionHandler(Func<uint, ulong> getCurerentPrice, Action<uint, BidContext> onBidAction)

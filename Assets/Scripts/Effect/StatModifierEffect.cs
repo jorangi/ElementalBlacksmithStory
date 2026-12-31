@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Text;
 using ElementalBlacksmithStory.Data;
 using UnityEngine;
 
@@ -18,7 +19,7 @@ namespace ElementalBlacksmithStory.Effect
         public float Value => value;
         public StatModifierType StatModifierType => statModifierType;
 
-        public string Description => $"{statType} +{value}";
+        public string Description => ZString.Format("{0} +{1}", statType, value);
         public void OnEquip() { }
         public void OnUnequip() { }
     }

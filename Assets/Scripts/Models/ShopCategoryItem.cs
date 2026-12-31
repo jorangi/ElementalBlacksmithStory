@@ -9,10 +9,13 @@ namespace ElementalBlacksmithStory.Data
     public struct ShopCategoryItem
     {
         public uint itemId;
-        public uint stock;
+        /// <summary>
+        /// 입고 수량 (0: 품절, -1: 무한 재고)
+        /// </summary>
+        public int stock;
         public bool isFixed;
 
-        public ShopCategoryItem(uint itemId, uint stock = 1, bool isFixed = true)
+        public ShopCategoryItem(uint itemId, int stock = 1, bool isFixed = true)
         {
             this.itemId = itemId;
             this.stock = stock;

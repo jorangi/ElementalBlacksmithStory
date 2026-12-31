@@ -4,6 +4,9 @@ using VContainer;
 
 namespace ElementalBlacksmithStory.UI
 {
+    /// <summary>
+    /// 흥정 중 내가 더 낮은 금액을 제시했을 때 뜨는 경고 프레젠터
+    /// </summary>
     public class BargainWarningPresenter : IDisposable
     {
         private readonly BargainWarningView _view;

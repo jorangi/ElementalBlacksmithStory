@@ -12,6 +12,7 @@ namespace ElementalBlacksmithStory.Core
         [SerializeField] private SO_RuneDatabase runeDatabase;
         [SerializeField] private SO_CustomerGroupDatabase customerGroupDatabase;
         [SerializeField] private SO_MercenaryDatabase mercenaryDatabase;
+        [SerializeField] private SO_PerkDatabase perkDatabase;
         [SerializeField] private SO_SpriteSettings spriteSettings;
         [SerializeField] private SO_ProgressionSettings progressionSettings;
         [SerializeField] private SO_EnhanceSettings enhanceSettings;
@@ -24,6 +25,7 @@ namespace ElementalBlacksmithStory.Core
             builder.RegisterInstance(runeDatabase);
             builder.RegisterInstance(customerGroupDatabase);
             builder.RegisterInstance(mercenaryDatabase);
+            builder.RegisterInstance(perkDatabase);
             builder.RegisterInstance(spriteSettings);
             builder.RegisterInstance(progressionSettings);
             if (enhanceSettings != null)

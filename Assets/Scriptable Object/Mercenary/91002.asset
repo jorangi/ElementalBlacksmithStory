@@ -12,7 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b5e051bc0cc23e4094b6156ebf21b14, type: 3}
   m_Name: 91002
   m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_Mercenary
-  MercName: "\uBD88\uC758 \uB9C8\uBC95\uC0AC, \uB9AC\uD14C\uB860"
+  MercName: "\uB9AC\uD14C\uB860"
+  _title: "\uBD88\uC758 \uB9C8\uBC95\uC0AC"
+  SpriteId: 0
   Description: "\uC5B4\uB9B4\uC801 \uB300\uC7A5\uC7A5\uC774 \uC544\uBC84\uC9C0\uC758
     \uC606\uC5D0\uC11C \uBD88\uC744 \uC790\uC8FC \uC811\uD588\uB358 \uADF8\uAC00
     \uBD88 \uB9C8\uBC95\uC5D0 \uB6F0\uC5B4\uB09C \uC801\uC131\uC744 \uC9C0\uB2CC
@@ -20,7 +22,10 @@ MonoBehaviour:
     \uADF8\uC758 \uBD88\uAE38\uC5D0 \uAD34\uBB3C\uB4E4\uC740 \uB728\uAC81\uAC8C \uD0C0\uC624\uB97C
     \uAC83\uC774\uB2E4."
   WeaponType: 26
-  StandingImage: {fileID: 21300000, guid: d871ba0cfc9ef20458fd2648634e77c6, type: 3}
+  _cardFocus:
+    _centerX: 0.47
+    _top: 0.05
+    _width: 0.53
   BaseStats:
   - StatType: 0
     Value: 65

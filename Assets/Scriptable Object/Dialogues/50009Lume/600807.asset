@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b95dc85e94140ab4a84be25b52aada74, type: 3}
+  m_Name: 600807
+  m_EditorClassIdentifier: Assembly-CSharp::ElementalBlacksmithStory.Data.SO_DialogueData
+  description: "\uC694\uC815\uC6A9 \uB8E8\uBA54, \uD638\uAC10\uB3C4 \uC911\uAC04
+    \uB3C4\uB2EC \uB300\uC0AC"
+  contents:
+  - speakerId: 50009
+    text: "\uC9D0\uC740 \uADF8\uB300\uAC00 \uBAB9\uC2DC \uB9C8\uC74C\uC5D0 \uB4DC\uB294\uAD6C\uB098!\n\uC624\uB798\uC0B4\uBA74\uC11C
+      \uC774\uB9AC\uB3C4 \uB9C8\uC74C\uC774 \uD3B8\uD574\uC9C0\uB294 \uC874\uC7AC\uB97C
+      \uB9CC\uB098 \uAE30\uC058\uAD6C\uB098~"
+  - speakerId: 50000
+    text: "\uCC9C\uB9CC\uC5D0\uC694."
+  - speakerId: 50009
+    text: "\uC5F4\uC2EC\uD788 \uC815\uC9C4\uD558\uB294 \uADF8\uB300\uB97C \uC704\uD574
+      \uC120\uBB3C\uC744 \uAC00\uC838\uC654\uB178\uB77C~!"
+  - speakerId: 50000
+    text: "\uC120\uBB3C\uC774\uC694?"
+  - speakerId: 50009
+    text: "\uC544\uB294 \uC0AC\uB78C\uB3C4 \uBA87 \uC5C6\uC744 \uC544\uC8FC \uADC0\uD55C
+      \uC120\uBB3C\uC774\uB178\uB77C!"
+  - speakerId: 0
+    text: "(\uB208\uBD80\uC2E0 \uBE5B\uACFC \uD568\uAED8 \uB9DD\uCE58 \uD558\uB098\uAC00
+      \uB0B4\uB824\uC628\uB2E4) "
+  - speakerId: 50000
+    text: "\uC774\uAC74... \uB9DD\uCE58\uC778\uAC00\uC694?"
+  - speakerId: 50009
+    text: "\uADF8\uB0E5 \uB9DD\uCE58\uAC00 \uC544\uB2C8\uB2E4!"
+  - speakerId: 50009
+    text: "\uADF8\uAC74 \uC694\uC815\uC758 \uB9DD\uCE58\uB77C\uACE0 \uD558\uB294
+      \uC544\uC8FC \uADC0\uC911\uD55C \uAC83\uC774\uB2E4!"
+  - speakerId: 50009
+    text: "\uB124\uAC00 \uD558\uB294 \uB9DD\uCE58\uC9C8\uC744 \uAE30\uC5B5\uD574\uB480\uB2E4\uAC00
+      \uB9DD\uCE58\uAC00 \uD63C\uC790\uC11C \uC77C\uD560 \uAC83\uC774\uB2C8\uB77C!"
+  - speakerId: 50000
+    text: "\uADF8\uAC83 \uCC38 \uD3B8\uB9AC\uD558\uAD70\uC694"
+  - speakerId: 50009
+    text: "\uBC18\uC751\uC774 \uADF8\uAC8C \uB2E4\uB290\uB0D0!?"
+  - speakerId: 50009
+    text: "\uC880 \uB354 \uC774\uBAB8\uC5D0\uAC8C \uAC10\uC0AC\uD574\uD558\uAC70\uB77C!!
+      (\uC9D5\uC9D5)"
+  - speakerId: 50000
+    text: "\uC815\uB9D0\uC815\uB9D0\uC815\uB9D0 \uAC10\uC0AC\uD569\uB2C8\uB2E4."
+  - speakerId: 50000
+    text: "(\uD655\uC2E4\uD788 \uC88B\uC544\uBCF4\uC774\uB294 \uAD70)"
+  - speakerId: 50009
+    text: "\uC774 \uBAB8\uC744 \uC880 \uB354 \uCE6D\uCC2C\uD558\uAC70\uB77C~!"

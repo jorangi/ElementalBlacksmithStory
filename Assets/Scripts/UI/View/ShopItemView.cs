@@ -44,9 +44,9 @@ namespace ElementalBlacksmithStory.UI
         private string _itemName;
 
         /// <summary>
-        /// 번들(고정 묶음) 판매 단위 수량입니다. 1이면 낱개 판매(번들 아님)입니다.
+        /// 카드에 표시할 수량. 일반 상점은 재고(0: 품절, -1: 무한), 경매와 흥정은 묶음 수량.
         /// </summary>
-        public uint BundleCount { get; protected set; } = 1;
+        public int StockCount { get; protected set; } = 1;
 
         protected virtual void Awake()
         {
@@ -83,15 +83,14 @@ namespace ElementalBlacksmithStory.UI
             }
         }
 
-        public virtual void SetData(uint itemId, string itemName, ulong price, Sprite icon, bool isUniqueItem = false, uint bundleCount = 1)
+        public virtual void SetData(uint itemId, string itemName, ulong price, Sprite icon, bool isUniqueItem = false, int count = 1, bool isStock = false)
         {
             _itemName = itemName;
             Price = price;
             IsUniqueItem = isUniqueItem;
-            BundleCount = bundleCount > 0 ? bundleCount : 1u;
             SetPrice(price);
             SetIcon(icon);
-            SetBundleCount(BundleCount);
+            SetStockCount(count, isStock);
 
             if (!isUniqueItem)
             {
@@ -170,25 +169,34 @@ namespace ElementalBlacksmithStory.UI
             _baseImage.color = isOn ? Color.orange : Color.white;
         }
 
-        private void SetName(uint bundleCount = 1)
+        private void SetName(int count, bool isStock)
         {
             if (_nameText != null)
             {
-                if (bundleCount > 1)
+                if (isStock && count == 0)
                 {
-                    _nameText.SetTextFormat("{0} ({1})", _itemName, bundleCount);
+                    _nameText.SetTextFormat("{0} <size=80%>(품절)</size>", _itemName);
                 }
-                else
+                else if (isStock && count > 0 && !IsUniqueItem)
+                {
+                    _nameText.SetTextFormat("{0} <size=80%>(재고 {1})</size>", _itemName, count);
+                }
+                else if (!isStock && count > 1)
+                {
+                    _nameText.SetTextFormat("{0} <size=80%>(x{1})</size>", _itemName, count);
+                }
+                else // 무한 재고, 낱개, 품절이 아닌 무기
                 {
                     _nameText.SetText(_itemName);
                 }
             }
         }
 
-        public void SetBundleCount(uint bundleCount)
+        /// <param name="isStock">true면 상점 재고, false면 경매와 흥정의 묶음 수량</param>
+        public void SetStockCount(int stockCount, bool isStock)
         {
-            BundleCount = bundleCount > 0 ? bundleCount : 1u;
-            SetName(BundleCount);
+            StockCount = stockCount;
+            SetName(StockCount, isStock);
         }
 
         /// <summary>
