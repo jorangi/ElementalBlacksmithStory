@@ -1,3 +1,6 @@
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using R3;
 using TMPro;
 using UnityEngine;
@@ -27,6 +30,17 @@ namespace ElementalBlacksmithStory.UI
         public void SetSessionName(string name)
         {
             _sessionNameText.SetText(name);
+            SetSessionNameAsync(name.Length).Forget();
+        }
+        private async UniTaskVoid SetSessionNameAsync(int strSize, CancellationToken ct = default)
+        {
+            _sessionNameText.maxVisibleCharacters = 0;
+            for (int i = 0; i < strSize; i++)
+            {
+                _sessionNameText.maxVisibleCharacters = i;
+                await UniTask.Delay(TimeSpan.FromMilliseconds(10), cancellationToken: ct);
+            }
+            _sessionNameText.maxVisibleCharacters = strSize;
         }
         public void SetSessionGoBack(bool canGoBack)
         {

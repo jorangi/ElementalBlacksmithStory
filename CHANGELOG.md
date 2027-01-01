@@ -4,11 +4,15 @@
 
 ## 2027-01-01
 
+- 세션명에 애니메이션 추가
+  - maxVisibleCount와 비동기를 이용해 글자가 하나씩 나타나는 애니메이션을 추가
 - 세션의 탭 버튼에 애니메이션 추가
   - `SessionButtonView` 추가
     - 동기적 작동 `Show`와 비동기 작동 `HideAsync`를 추가
       - `HideAsync`는 시퀀스 종료 이후 로직을 `WithOnComplete`를 대체하기 위해
       - 동기적 애니메이션에서는 마지막 애니메이션에 `WithOnComplete`를 넣어야 하는데 이것이 되려 오히려 Action 힙 할당이 생김
+    - `Vertical Layout Group`과 충돌하지 않기 위해각 버튼에 빈 부모를 두어 좌표 애니메이션을 줌
+    - 버튼에 `CanvasGroup`을 추가하여 알파값 애니메이션을 추가
   - 세션의 탭 버튼에 Canvas를 주어 애니메이션이 전체 캔버스 갱신을 하지 않도록 방지
   - 상점가 버튼 목록에 적용
   - 선술집 버튼 목록에 적용
