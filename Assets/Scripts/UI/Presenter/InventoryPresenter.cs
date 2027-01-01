@@ -89,13 +89,6 @@ namespace ElementalBlacksmithStory.UI
             _runeDatabase = runeDatabase;
             _sessionNavigationService = sessionNavigationService;
 
-            // _view.OnClickCloseButtonAsObservable()
-            //     .Subscribe(this, static (_, self) =>
-            //     {
-            //         self._sessionNavigationService.TryPopSession();
-            //         self._view.Hide();
-            //     }).AddTo(_disposables);
-
             _view.OnClickActionButtonAsObservable()
                 .Subscribe(this, static (_, self) =>
                 {

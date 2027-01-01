@@ -18,10 +18,8 @@ namespace ElementalBlacksmithStory.UI
         [SerializeField] private Color _backPanelColor;
         [SerializeField] private Image _backPanelImage;
         [SerializeField] private RectTransform _panel;
-        // [SerializeField] private Button _closeButton;
         private MotionHandle _motionHandle;
         private MotionHandle _indicatorMotionHandle;
-        private CancellationTokenSource _cts = new();
         private const float ANIM_DURATION = 0.2f;
 
         [Header("인벤토리 탭")]
@@ -335,15 +333,6 @@ namespace ElementalBlacksmithStory.UI
                 }
             }
         }
-        // public Observable<Unit> OnClickCloseButtonAsObservable()
-        // {
-        //     if (_closeButton == null)
-        //     {
-        //         Debug.LogError("[InventoryView]_closeButton이 없습니다.");
-        //         return Observable.Empty<Unit>();
-        //     }
-        //     return _closeButton.OnClickAsObservable();
-        // }
         public Observable<Unit> OnClickEquipmentTabButtonAsObservable()
         {
             if (_equipmentTabButton == null)
@@ -379,11 +368,6 @@ namespace ElementalBlacksmithStory.UI
                 return Observable.Empty<Unit>();
             }
             return _consumableTabButton.OnClickAsObservable();
-        }
-        public void OnDestroy()
-        {
-            _cts?.Cancel();
-            _cts?.Dispose();
         }
     }
 }
