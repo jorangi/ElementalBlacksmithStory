@@ -97,7 +97,7 @@ namespace ElementalBlacksmithStory.UI
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
 
             _motionHandle = LMotion.Create(new Vector3(0.0001f, 0.0001f, 1f), Vector3.one, ANIM_DUR)
-                                    .WithEase(Ease.InOutQuint)
+                                    .WithEase(Ease.InOutBack)
                                     .BindToLocalScale(_rect)
                                     .AddTo(this);
         }
@@ -116,7 +116,7 @@ namespace ElementalBlacksmithStory.UI
 
             _motionHandle = LMotion.Create(Vector3.one, new Vector3(0.0001f, 0.0001f, 1f), ANIM_DUR)
                                     .WithOnComplete(() => _rect.gameObject.SetActive(false))
-                                    .WithEase(Ease.InOutQuint)
+                                    .WithEase(Ease.InOutBack)
                                     .BindToLocalScale(_rect)
                                     .AddTo(this);
         }

@@ -67,6 +67,7 @@ namespace ElementalBlacksmithStory.UI
         [BoxGroup("버튼")]
         [SerializeField] private Button _recipeTreeButton;
 
+
         [FoldoutGroup("레거시")]
         [Obsolete("누적 소요는 판매 이후 모달에서 표시할 예정")]
         [SerializeField] private TextMeshProUGUI _accumulatedCostText;

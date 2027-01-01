@@ -14,6 +14,13 @@ namespace ElementalBlacksmithStory.UI
         [BoxGroup("버튼"), LabelText("소문"), SerializeField]
         private Button _rumorButton;
 
+
+        [BoxGroup("Rect"), SerializeField] private SessionButtonsView _sessionButtonsView;
+        private void OnEnable()
+        {
+            _sessionButtonsView.Show();
+        }
+
         public Observable<Unit> OnMercenaryButtonAsObservable()
         {
             if (_mercenaryButton == null)
