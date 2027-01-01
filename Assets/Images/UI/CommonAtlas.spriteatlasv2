@@ -13,14 +13,7 @@ SpriteAtlasAsset:
     packables:
     - {fileID: 2800000, guid: 318764df116d0bb459e969b0909c11ba, type: 3}
     - {fileID: 2800000, guid: dd3c520c3724d7d4b9259da3f6e9ac60, type: 3}
-    - {fileID: 2800000, guid: 6fee81798cef4f846849bc84f0c63c52, type: 3}
-    - {fileID: 2800000, guid: 7b6fc14b78d0480458351045093e4963, type: 3}
     - {fileID: 2800000, guid: f29a833b8451427419cad6fb2ede4ed0, type: 3}
-    - {fileID: 2800000, guid: 95bd014a0018e1d4081a28c7fe1a49b6, type: 3}
-    - {fileID: 2800000, guid: b9ebb4c000babb9478ae9abd6a56932d, type: 3}
-    - {fileID: 2800000, guid: 07b308677cf2c004d8fcf37001cc71cf, type: 3}
-    - {fileID: 2800000, guid: 1d942a93d0fb12a47b60276436637b0d, type: 3}
-    - {fileID: 2800000, guid: 89736eafc514c9a41ab40b7be6fff1bb, type: 3}
     - {fileID: 2800000, guid: 4c2db5391bac9a64fb28e6995819e4c0, type: 3}
     - {fileID: 2800000, guid: a2e1dc00b6ca3bf4794658fb1224cbc0, type: 3}
     - {fileID: 2800000, guid: 66624792ac263234cba99862145c8575, type: 3}
@@ -95,5 +88,13 @@ SpriteAtlasAsset:
     - {fileID: 2800000, guid: b25753744e6acfa45a5d0a0fc3ff3c03, type: 3}
     - {fileID: 2800000, guid: b1112e32a129c594a8e85d3d03404583, type: 3}
     - {fileID: 2800000, guid: 0802f0cab35fb45489916153a7281082, type: 3}
+    - {fileID: 2800000, guid: 041d8d4b488e55049a4339ba5eb093c1, type: 3}
+    - {fileID: 2800000, guid: ebf8f9a676c66b347b78500c42cb27c6, type: 3}
+    - {fileID: 2800000, guid: 5bf6c47524219a8469fcd3b9b988f9eb, type: 3}
+    - {fileID: 2800000, guid: d9bf9962d15c7ae4ebb78d5dc8d02661, type: 3}
+    - {fileID: 2800000, guid: 08ab86c37ceb6b34e8b7ffb1d93d9bf1, type: 3}
+    - {fileID: 2800000, guid: 2154577427571e742a86afec5dc9afb0, type: 3}
+    - {fileID: 2800000, guid: 112279b690db75a4d97db851ee5ebda3, type: 3}
+    - {fileID: 2800000, guid: 2b78b32120d53bd43b0fc866d43c1c3f, type: 3}
   m_IsVariant: 0
   m_ScriptablePacker: {fileID: 0}

@@ -135,7 +135,7 @@ namespace ElementalBlacksmithStory.UI
             }
             _itemGridPresenter.OpenShop();
             _shopKeeperPresenter.ClearView();
-            _view.Show();
+            _view.ShowShop();
 
 
 
@@ -195,7 +195,7 @@ namespace ElementalBlacksmithStory.UI
             _isShopOpen = false;
             _shopKeeperPresenter.ClearView();
             _itemGridPresenter.HideShop();
-            _view.Hide();
+            _view.HideShop();
         }
 
         public void Dispose()

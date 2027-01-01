@@ -1,3 +1,4 @@
+using Alchemy.Inspector;
 using ElementalBlacksmithStory.Data;
 using LitMotion;
 using LitMotion.Extensions;
@@ -9,21 +10,24 @@ namespace ElementalBlacksmithStory.UI
 {
     public class MarketView : MonoBehaviour
     {
-        [Header("상점 데이터")]
-        [SerializeField] private SO_ShopData generalShopData;
-        [SerializeField] private SO_ShopData equipmentShopData;
-        [SerializeField] private SO_ShopData tradingPostData;
+        [BoxGroup("상점 데이터"), SerializeField] private SO_ShopData generalShopData;
+        [BoxGroup("상점 데이터"), SerializeField] private SO_ShopData equipmentShopData;
+        [BoxGroup("상점 데이터"), SerializeField] private SO_ShopData tradingPostData;
 
-        [Header("상점 세션 오브젝트")]
-        [SerializeField] private GameObject bubble;
-        [SerializeField] private GameObject shopKeeper;
-        [SerializeField] private GameObject shopBox;
+        [BoxGroup("상점 세션 오브젝트"), SerializeField] private GameObject bubble;
+        [BoxGroup("상점 세션 오브젝트"), SerializeField] private GameObject shopKeeper;
+        [BoxGroup("상점 세션 오브젝트"), SerializeField] private GameObject shopBox;
 
-        [Header("버튼")]
-        [SerializeField] private Button generalShopBtn;
-        [SerializeField] private Button equipmentShopBtn;
-        [SerializeField] private Button tradingPostBtn;
-        [SerializeField] private Button closeBtn;
+        [BoxGroup("버튼"), SerializeField] private Button generalShopBtn;
+        [BoxGroup("버튼"), SerializeField] private Button equipmentShopBtn;
+        [BoxGroup("버튼"), SerializeField] private Button tradingPostBtn;
+        [BoxGroup("버튼"), SerializeField] private Button closeBtn;
+
+        [BoxGroup("Rect"), SerializeField] private SessionButtonsView _sessionButtonsView;
+        private void OnEnable()
+        {
+            _sessionButtonsView.Show();
+        }
 
         public Observable<Unit> OnGeneralShopBtnClickAsObservable => generalShopBtn.OnClickAsObservable();
         public Observable<Unit> OnEquipmentShopBtnClickAsObservable => equipmentShopBtn.OnClickAsObservable();
@@ -41,12 +45,12 @@ namespace ElementalBlacksmithStory.UI
             _ => null
         };
 
-        public void Show()
+        public void ShowShop()
         {
             if (bubble != null) bubble.SetActive(true);
             if (shopKeeper != null) shopKeeper.SetActive(true);
             if (shopBox != null) shopBox.SetActive(true);
-
+            _sessionButtonsView.Hide();
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
 
             _motionHandle = LSequence.Create()
@@ -63,13 +67,9 @@ namespace ElementalBlacksmithStory.UI
                                                         .WithEase(Ease.InOutQuint)
                                                         .BindToLocalScale(shopBox.transform))
                                             .Run().AddTo(this);
-
-            if (generalShopBtn != null) generalShopBtn.gameObject.SetActive(false);
-            if (equipmentShopBtn != null) equipmentShopBtn.gameObject.SetActive(false);
-            if (tradingPostBtn != null) tradingPostBtn.gameObject.SetActive(false);
         }
 
-        public void Hide()
+        public void HideShop()
         {
             if (_motionHandle.IsActive()) _motionHandle.Cancel();
 
@@ -89,10 +89,7 @@ namespace ElementalBlacksmithStory.UI
                                                             if (bubble != null) bubble.SetActive(false);
                                                             if (shopKeeper != null) shopKeeper.SetActive(false);
                                                             if (shopBox != null) shopBox.SetActive(false);
-
-                                                            if (generalShopBtn != null) generalShopBtn.gameObject.SetActive(true);
-                                                            if (equipmentShopBtn != null) equipmentShopBtn.gameObject.SetActive(true);
-                                                            if (tradingPostBtn != null) tradingPostBtn.gameObject.SetActive(true);
+                                                            _sessionButtonsView.Show();
                                                         })
                                                         .WithEase(Ease.InOutQuint)
                                                         .BindToLocalScale(shopBox.transform))
